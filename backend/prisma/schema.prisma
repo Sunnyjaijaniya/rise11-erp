@@ -1,0 +1,1179 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum ApprovalStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum ProcurementMode {
+  DIRECT_CRUSHER
+  TRANSPORTER_SOURCED
+  OTHER_SUPPLIER
+}
+
+enum OrderStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  PLANNING_PENDING
+  IN_PROGRESS
+  PARTIAL
+  PARTIALLY_DISPATCHED
+  DISPATCHED
+  PARTIALLY_DELIVERED
+  COMPLETED
+  SUPERSEDED
+  CANCELLED
+}
+
+enum DispatchStatus {
+  PENDING
+  PLANNED
+  ASSIGNED
+  AT_CRUSHER
+  LOADING
+  LOADED
+  IN_TRANSIT
+  REACHED_DESTINATION
+  DELIVERED
+  COMPLETED
+  CANCELLED
+}
+
+enum GRNType {
+  MATERIAL
+  SERVICE
+}
+
+enum GRNVerificationStatus {
+  UNVERIFIED
+  VERIFIED
+  DISPUTED
+}
+
+enum VendorType {
+  CRUSHER
+  SUPPLIER
+  TRANSPORTER
+  SERVICE_PROVIDER
+  OTHER
+}
+
+enum PartyType {
+  CLIENT
+  VENDOR
+  TRANSPORTER
+}
+
+enum LedgerDirection {
+  DEBIT
+  CREDIT
+}
+
+enum InvoiceType {
+  PURCHASE_INVOICE
+  SALES_INVOICE
+}
+
+enum InvoiceStatus {
+  NOT_DUE
+  DUE
+  OVERDUE
+  PARTIALLY_PAID
+  PAID
+  ON_HOLD
+}
+
+enum NoteType {
+  CREDIT_NOTE
+  DEBIT_NOTE
+  PURCHASE_RETURN
+  SALES_RETURN
+}
+
+enum PaymentType {
+  RECEIPT
+  PAYMENT
+}
+
+enum PaymentMode {
+  NEFT
+  RTGS
+  IMPS
+  UPI
+  CHEQUE
+  CASH
+  BANK_TRANSFER
+  ADJUSTMENT
+}
+
+enum FollowUpStatus {
+  OPEN
+  PROMISED
+  COMPLETED
+  OVERDUE
+  CANCELLED
+}
+
+enum TransferType {
+  STOCK
+  FUNDS
+  EXPENSE
+}
+
+enum TransferStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  IN_PROCESS
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+enum StockMovementType {
+  GRN_IN
+  DIRECT_IN
+  DIRECT_OUT
+  SALE_OUT
+  TRANSFER_OUT
+  TRANSFER_IN
+  ADJUSTMENT
+}
+
+enum DocType {
+  PO
+  SO
+  LP
+  DSP
+  GRN
+  SGRN
+  INV
+  PAY
+  ICT
+  CN
+  DN
+}
+
+// ============================================================================
+// TENANCY, RBAC, GOVERNANCE & AUDIT
+// ============================================================================
+
+model Company {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  legalName   String?
+  gstin       String?
+  pan         String?
+  address     String?
+  city        String?
+  state       String?
+  pincode     String?
+  phone       String?
+  email       String?
+  logoUrl     String?
+  bankDetails Json?
+  settings    Json?
+  currency    String   @default("INR")
+  timezone    String   @default("Asia/Kolkata")
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  branches          Branch[]
+  financialYears    FinancialYear[]
+  userCompanyRoles  UserCompanyRole[]
+  documentSequences DocumentSequence[]
+  materialUnits     MaterialUnit[]
+  materials         Material[]
+  vendors           Vendor[]
+  clients           Client[]
+  transporters      Transporter[]
+  vehicles          Vehicle[]
+  purchaseOrders    PurchaseOrder[]
+  salesOrders       SalesOrder[]
+  logisticsPlans    LogisticsPlan[]
+  dispatches        VehicleDispatch[]
+  grns              GRN[]
+  stockLedgers      StockLedger[]
+  reconciliations   Reconciliation[]
+  invoices          Invoice[]
+  creditDebitNotes  CreditDebitNote[]
+  ledgerEntries     LedgerEntry[]
+  payments          Payment[]
+  paymentFollowUps  PaymentFollowUp[]
+  transfersOut      InterCompanyTransfer[] @relation("TransferFromCompany")
+  transfersIn       InterCompanyTransfer[] @relation("TransferToCompany")
+  notifications     Notification[]
+  attachments       Attachment[]
+  companySettings   Setting[]
+}
+
+model Branch {
+  id        String   @id @default(cuid())
+  companyId String
+  code      String
+  name      String
+  address   String?
+  city      String?
+  state     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company          Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  userCompanyRoles UserCompanyRole[]
+  purchaseOrders   PurchaseOrder[]
+  salesOrders      SalesOrder[]
+  logisticsPlans   LogisticsPlan[]
+  dispatches       VehicleDispatch[]
+  grns             GRN[]
+  stockLedgers     StockLedger[]
+  reconciliations  Reconciliation[]
+  invoices         Invoice[]
+  creditDebitNotes CreditDebitNote[]
+  ledgerEntries    LedgerEntry[]
+  payments         Payment[]
+  paymentFollowUps PaymentFollowUp[]
+  transfersOut     InterCompanyTransfer[] @relation("TransferFromBranch")
+  transfersIn      InterCompanyTransfer[] @relation("TransferToBranch")
+
+  @@unique([companyId, code])
+  @@index([companyId])
+}
+
+model FinancialYear {
+  id        String   @id @default(cuid())
+  companyId String
+  code      String
+  startDate DateTime
+  endDate   DateTime
+  isActive  Boolean  @default(true)
+  isClosed  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company           Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  documentSequences DocumentSequence[]
+  purchaseOrders    PurchaseOrder[]
+  salesOrders       SalesOrder[]
+  logisticsPlans    LogisticsPlan[]
+  dispatches        VehicleDispatch[]
+  grns              GRN[]
+  stockLedgers      StockLedger[]
+  reconciliations   Reconciliation[]
+  invoices          Invoice[]
+  creditDebitNotes  CreditDebitNote[]
+  ledgerEntries     LedgerEntry[]
+  payments          Payment[]
+  paymentFollowUps  PaymentFollowUp[]
+  transfers         InterCompanyTransfer[]
+
+  @@unique([companyId, code])
+  @@index([companyId])
+}
+
+model User {
+  id               String    @id @default(cuid())
+  email            String    @unique
+  passwordHash     String
+  name             String
+  phone            String?
+  isSuperAdmin     Boolean   @default(false)
+  isActive         Boolean   @default(true)
+  defaultCompanyId String?
+  lastLoginAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  companyRoles UserCompanyRole[]
+  auditLogs    AuditLog[]
+}
+
+model Role {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  isSystem    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  permissions      RolePermission[]
+  userCompanyRoles UserCompanyRole[]
+}
+
+model Permission {
+  id          String  @id @default(cuid())
+  code        String  @unique
+  module      String
+  action      String
+  description String?
+
+  roles RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model UserCompanyRole {
+  id        String   @id @default(cuid())
+  userId    String
+  companyId String
+  branchId  String?
+  roleId    String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch  Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  role    Role    @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, companyId, roleId])
+  @@index([userId])
+  @@index([companyId])
+}
+
+model DocumentSequence {
+  id              String  @id @default(cuid())
+  companyId       String
+  financialYearId String
+  docType         DocType
+  prefix          String
+  lastNumber      Int     @default(0)
+
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  financialYear FinancialYear @relation(fields: [financialYearId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, financialYearId, docType])
+}
+
+model Setting {
+  id        String   @id @default(cuid())
+  companyId String
+  key       String
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, key])
+}
+
+model AuditLog {
+  id              String   @id @default(cuid())
+  companyId       String?
+  branchId        String?
+  financialYearId String?
+  userId          String
+  entityType      String
+  entityId        String
+  action          String
+  beforeData      Json?
+  afterData       Json?
+  ipAddress       String?
+  createdAt       DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([companyId, entityType, entityId])
+  @@index([createdAt])
+}
+
+model Notification {
+  id         String   @id @default(cuid())
+  companyId  String
+  userId     String?
+  roleCode   String?
+  title      String
+  message    String
+  type       String   @default("INFO")
+  entityType String?
+  entityId   String?
+  isRead     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, isRead])
+}
+
+model Attachment {
+  id           String   @id @default(cuid())
+  companyId    String
+  entityType   String
+  entityId     String
+  fileName     String
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  storagePath  String
+  uploadedById String
+  createdAt    DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, entityType, entityId])
+}
+
+// ============================================================================
+// MASTERS
+// ============================================================================
+
+model MaterialUnit {
+  id               String   @id @default(cuid())
+  companyId        String
+  code             String
+  name             String
+  conversionToBase Decimal  @default(1) @db.Decimal(14, 4)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+
+  company            Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  materials          Material[]
+  purchaseOrderItems PurchaseOrderItem[]
+  salesOrderItems    SalesOrderItem[]
+  grnItems           GRNItem[]
+
+  @@unique([companyId, code])
+  @@index([companyId])
+}
+
+model Material {
+  id                  String   @id @default(cuid())
+  companyId           String
+  code                String
+  name                String
+  category            String
+  description         String?
+  hsnCode             String?
+  unitId              String
+  defaultPurchaseRate Decimal  @default(0) @db.Decimal(14, 2)
+  defaultSaleRate     Decimal  @default(0) @db.Decimal(14, 2)
+  gstPercent          Decimal  @default(5) @db.Decimal(5, 2)
+  tolerancePercent    Decimal  @default(2) @db.Decimal(5, 2)
+  minStock            Decimal  @default(0) @db.Decimal(14, 3)
+  currentStock        Decimal  @default(0) @db.Decimal(14, 3)
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  company            Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  unit               MaterialUnit           @relation(fields: [unitId], references: [id])
+  purchaseOrderItems PurchaseOrderItem[]
+  salesOrderItems    SalesOrderItem[]
+  grnItems           GRNItem[]
+  stockLedgers       StockLedger[]
+  transfers          InterCompanyTransfer[]
+
+  @@unique([companyId, code])
+  @@index([companyId])
+}
+
+model Vendor {
+  id             String     @id @default(cuid())
+  companyId      String
+  code           String
+  name           String
+  vendorType     VendorType @default(CRUSHER)
+  roles          String[]   @default(["CRUSHER"])
+  contactPerson  String?
+  gstin          String?
+  pan            String?
+  phone          String?
+  email          String?
+  address        String?
+  city           String?
+  state          String?
+  creditLimit    Decimal    @default(0) @db.Decimal(14, 2)
+  creditDays     Int        @default(30)
+  openingBalance Decimal    @default(0) @db.Decimal(14, 2)
+  bankDetails    Json?
+  paymentTerms   String?
+  isActive       Boolean    @default(true)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  purchaseOrders PurchaseOrder[]
+  logisticsPlans LogisticsPlan[]
+  grns           GRN[]
+
+  @@unique([companyId, code])
+  @@index([companyId])
+}
+
+model Client {
+  id              String   @id @default(cuid())
+  companyId       String
+  code            String
+  name            String
+  contactPerson   String?
+  gstin           String?
+  pan             String?
+  phone           String?
+  email           String?
+  billingAddress  String?
+  shippingAddress String?
+  city            String?
+  state           String?
+  creditLimit     Decimal  @default(0) @db.Decimal(14, 2)
+  creditDays      Int      @default(30)
+  openingBalance  Decimal  @default(0) @db.Decimal(14, 2)
+  paymentTerms    String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  company        Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  salesOrders    SalesOrder[]
+  logisticsPlans LogisticsPlan[]
+  grns           GRN[]
+
+  @@unique([companyId, code])
+  @@index([companyId])
+}
+
+model Transporter {
+  id             String   @id @default(cuid())
+  companyId      String
+  code           String
+  name           String
+  contactPerson  String?
+  gstin          String?
+  pan            String?
+  phone          String?
+  altPhone       String?
+  email          String?
+  address        String?
+  bankDetails    Json?
+  vehicleTypes   String?
+  paymentTerms   String?
+  rateAgreements String?
+  tdsPercent     Decimal  @default(1) @db.Decimal(5, 2)
+  openingBalance Decimal  @default(0) @db.Decimal(14, 2)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  company        Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  vehicles       Vehicle[]
+  purchaseOrders PurchaseOrder[]
+  logisticsPlans LogisticsPlan[]
+  dispatches     VehicleDispatch[]
+  grns           GRN[]
+
+  @@unique([companyId, code])
+  @@index([companyId])
+}
+
+model Vehicle {
+  id             String   @id @default(cuid())
+  companyId      String
+  transporterId  String?
+  registrationNo String
+  vehicleType    String
+  capacityMt     Decimal  @default(0) @db.Decimal(10, 2)
+  driverName     String?
+  driverPhone    String?
+  isCompanyOwned Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  company     Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  transporter Transporter?      @relation(fields: [transporterId], references: [id], onDelete: SetNull)
+  dispatches  VehicleDispatch[]
+
+  @@unique([companyId, registrationNo])
+  @@index([companyId])
+}
+
+// ============================================================================
+// PROCUREMENT & SALES ORDERS
+// ============================================================================
+
+model PurchaseOrder {
+  id                 String          @id @default(cuid())
+  docNumber          String
+  companyId          String
+  branchId           String
+  financialYearId    String
+  procurementMode    ProcurementMode @default(DIRECT_CRUSHER)
+  vendorId           String
+  transporterId      String?
+  linkedSalesOrderId String?
+  orderDate          DateTime
+  expectedDate       DateTime?
+  vendorAddress      String?
+  deliveryLocation   String?
+  paymentTerms       String?
+  billingTerms       String?
+  isInactive         Boolean         @default(false)
+  supersededByDocNo  String?
+  status             OrderStatus     @default(DRAFT)
+  approvalStatus     ApprovalStatus  @default(DRAFT)
+  subtotal           Decimal         @default(0) @db.Decimal(14, 2)
+  gstAmount          Decimal         @default(0) @db.Decimal(14, 2)
+  freightEstimate    Decimal         @default(0) @db.Decimal(14, 2)
+  otherCharges       Decimal         @default(0) @db.Decimal(14, 2)
+  totalAmount        Decimal         @default(0) @db.Decimal(14, 2)
+  remarks            String?
+  cancelReason       String?
+  createdById        String
+  updatedById        String?
+  approvedById       String?
+  approvedAt         DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  company          Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch           Branch              @relation(fields: [branchId], references: [id])
+  financialYear    FinancialYear       @relation(fields: [financialYearId], references: [id])
+  vendor           Vendor              @relation(fields: [vendorId], references: [id])
+  transporter      Transporter?        @relation(fields: [transporterId], references: [id])
+  linkedSalesOrder SalesOrder?         @relation("LinkedPOs", fields: [linkedSalesOrderId], references: [id])
+  items            PurchaseOrderItem[]
+  logisticsPlans   LogisticsPlan[]
+  grns             GRN[]
+
+  @@unique([companyId, financialYearId, docNumber])
+  @@index([companyId, branchId, financialYearId])
+}
+
+model PurchaseOrderItem {
+  id              String  @id @default(cuid())
+  purchaseOrderId String
+  materialId      String
+  unitId          String
+  qty             Decimal @db.Decimal(14, 3)
+  rate            Decimal @db.Decimal(14, 2)
+  gstPercent      Decimal @default(5) @db.Decimal(5, 2)
+  gstAmount       Decimal @default(0) @db.Decimal(14, 2)
+  lineTotal       Decimal @default(0) @db.Decimal(14, 2)
+  receivedQty     Decimal @default(0) @db.Decimal(14, 3)
+
+  purchaseOrder PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  material      Material      @relation(fields: [materialId], references: [id])
+  unit          MaterialUnit  @relation(fields: [unitId], references: [id])
+}
+
+model SalesOrder {
+  id               String         @id @default(cuid())
+  docNumber        String
+  companyId        String
+  branchId         String
+  financialYearId  String
+  clientId         String
+  siteAddress      String
+  orderDate         DateTime
+  deliveryDate      DateTime?
+  expiryDate        DateTime?
+  salesPerson       String?
+  isInactive        Boolean        @default(false)
+  supersededByDocNo String?
+  deliverySchedule  String?
+  paymentTerms     String?
+  billingTerms     String?
+  status           OrderStatus    @default(DRAFT)
+  approvalStatus   ApprovalStatus @default(DRAFT)
+  subtotal         Decimal        @default(0) @db.Decimal(14, 2)
+  gstAmount        Decimal        @default(0) @db.Decimal(14, 2)
+  freight          Decimal        @default(0) @db.Decimal(14, 2)
+  otherCharges     Decimal        @default(0) @db.Decimal(14, 2)
+  totalAmount      Decimal        @default(0) @db.Decimal(14, 2)
+  remarks          String?
+  cancelReason     String?
+  createdById      String
+  updatedById      String?
+  approvedById     String?
+  approvedAt       DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  company        Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch         Branch           @relation(fields: [branchId], references: [id])
+  financialYear  FinancialYear    @relation(fields: [financialYearId], references: [id])
+  client         Client           @relation(fields: [clientId], references: [id])
+  items          SalesOrderItem[]
+  linkedPOs      PurchaseOrder[]  @relation("LinkedPOs")
+  logisticsPlans LogisticsPlan[]
+  grns           GRN[]
+
+  @@unique([companyId, financialYearId, docNumber])
+  @@index([companyId, branchId, financialYearId])
+}
+
+model SalesOrderItem {
+  id            String  @id @default(cuid())
+  salesOrderId  String
+  materialId    String
+  unitId        String
+  qty           Decimal @db.Decimal(14, 3)
+  rate          Decimal @db.Decimal(14, 2)
+  gstPercent    Decimal @default(5) @db.Decimal(5, 2)
+  gstAmount     Decimal @default(0) @db.Decimal(14, 2)
+  lineTotal     Decimal @default(0) @db.Decimal(14, 2)
+  dispatchedQty Decimal @default(0) @db.Decimal(14, 3)
+  deliveredQty  Decimal @default(0) @db.Decimal(14, 3)
+
+  salesOrder SalesOrder   @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
+  material   Material     @relation(fields: [materialId], references: [id])
+  unit       MaterialUnit @relation(fields: [unitId], references: [id])
+}
+
+// ============================================================================
+// LOGISTICS PLANNER & VEHICLE DISPATCH
+// ============================================================================
+
+model LogisticsPlan {
+  id                  String          @id @default(cuid())
+  docNumber           String
+  companyId           String
+  branchId            String
+  financialYearId     String
+  procurementMode     ProcurementMode
+  purchaseOrderId     String?
+  salesOrderId        String?
+  crusherVendorId     String?
+  transporterId       String?
+  clientId            String?
+  sourceLocation      String
+  destinationLocation String
+  plannedDate         DateTime
+  plannedQty          Decimal         @db.Decimal(14, 3)
+  freightRatePerMt    Decimal         @default(0) @db.Decimal(14, 2)
+  estimatedFreight    Decimal         @default(0) @db.Decimal(14, 2)
+  status              OrderStatus     @default(APPROVED)
+  approvalStatus      ApprovalStatus  @default(APPROVED)
+  remarks             String?
+  createdById         String
+  approvedById        String?
+  approvedAt          DateTime?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  company       Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch        Branch            @relation(fields: [branchId], references: [id])
+  financialYear FinancialYear     @relation(fields: [financialYearId], references: [id])
+  purchaseOrder PurchaseOrder?    @relation(fields: [purchaseOrderId], references: [id])
+  salesOrder    SalesOrder?       @relation(fields: [salesOrderId], references: [id])
+  crusherVendor Vendor?           @relation(fields: [crusherVendorId], references: [id])
+  transporter   Transporter?      @relation(fields: [transporterId], references: [id])
+  client        Client?           @relation(fields: [clientId], references: [id])
+  dispatches    VehicleDispatch[]
+
+  @@unique([companyId, financialYearId, docNumber])
+  @@index([companyId, branchId, financialYearId])
+}
+
+model VehicleDispatch {
+  id                   String         @id @default(cuid())
+  docNumber            String
+  companyId            String
+  branchId             String
+  financialYearId      String
+  logisticsPlanId      String
+  transporterId        String?
+  vehicleId            String?
+  vehicleNo            String         @default("")
+  vehicleType          String?
+  driverName           String
+  driverPhone          String?
+  trackingHistory      Json?
+  lrNumber             String?
+  ewayBillNo           String?
+  dispatchDate         DateTime
+  loadingTime          String?
+  expectedDeliveryDate DateTime?
+  freightType          String         @default("PER_MT")
+  plannedQty           Decimal        @default(0) @db.Decimal(14, 3)
+  loadedWeight         Decimal        @default(0) @db.Decimal(14, 3)
+  unloadedWeight       Decimal?       @db.Decimal(14, 3)
+  freightRate          Decimal        @default(0) @db.Decimal(14, 2)
+  freightAmount        Decimal        @default(0) @db.Decimal(14, 2)
+  status               DispatchStatus @default(PLANNED)
+  approvalStatus       ApprovalStatus @default(APPROVED)
+  cycleCompleted       Boolean        @default(false)
+  weighbridgeSlipId    String?
+  loadingDocId         String?
+  deliveryDocId        String?
+  remarks              String?
+  createdById          String
+  updatedById          String?
+  approvedById         String?
+  approvedAt           DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch        Branch        @relation(fields: [branchId], references: [id])
+  financialYear FinancialYear @relation(fields: [financialYearId], references: [id])
+  logisticsPlan LogisticsPlan @relation(fields: [logisticsPlanId], references: [id], onDelete: Cascade)
+  transporter   Transporter?  @relation(fields: [transporterId], references: [id])
+  vehicle       Vehicle?      @relation(fields: [vehicleId], references: [id])
+  grns          GRN[]
+
+  @@unique([companyId, financialYearId, docNumber])
+  @@index([companyId, branchId, financialYearId])
+}
+
+// ============================================================================
+// GRN, STOCK LEDGER & RECONCILIATION
+// ============================================================================
+
+model GRN {
+  id                     String                @id @default(cuid())
+  docNumber              String
+  companyId              String
+  branchId               String
+  financialYearId        String
+  grnType                GRNType               @default(MATERIAL)
+  procurementMode        ProcurementMode       @default(DIRECT_CRUSHER)
+  verificationStatus     GRNVerificationStatus @default(UNVERIFIED)
+  purchaseOrderId        String?
+  salesOrderId           String?
+  dispatchId             String?
+  vendorId               String?
+  transporterId          String?
+  clientId               String?
+  grnDate                DateTime
+  challanNo              String?
+  challanQty             Decimal               @default(0) @db.Decimal(14, 3)
+  weighbridgeGross       Decimal               @default(0) @db.Decimal(14, 3)
+  weighbridgeTare        Decimal               @default(0) @db.Decimal(14, 3)
+  weighbridgeNet         Decimal               @default(0) @db.Decimal(14, 3)
+  shortageQty            Decimal               @default(0) @db.Decimal(14, 3)
+  excessQty              Decimal               @default(0) @db.Decimal(14, 3)
+  materialAmount         Decimal               @default(0) @db.Decimal(14, 2)
+  serviceApprovedFreight Decimal               @default(0) @db.Decimal(14, 2)
+  freightAmount          Decimal               @default(0) @db.Decimal(14, 2)
+  serviceExtraCharges    Decimal               @default(0) @db.Decimal(14, 2)
+  gstAmount              Decimal               @default(0) @db.Decimal(14, 2)
+  deductionAmount        Decimal               @default(0) @db.Decimal(14, 2)
+  deductionReason        String?
+  netPayableAmount       Decimal               @default(0) @db.Decimal(14, 2)
+  paidAmount             Decimal               @default(0) @db.Decimal(14, 2)
+  isPaymentHeld          Boolean               @default(false)
+  heldAmount             Decimal               @default(0) @db.Decimal(14, 2)
+  holdReason             String?
+  billChecked            Boolean               @default(false)
+  crusherName            String?
+  clientBillAmount       Decimal               @default(0) @db.Decimal(14, 2)
+  approvalStatus         ApprovalStatus        @default(PENDING_APPROVAL)
+  verifiedById           String?
+  verifiedAt             DateTime?
+  remarks                String?
+  createdById            String
+  updatedById            String?
+  approvedById           String?
+  approvedAt             DateTime?
+  createdAt              DateTime              @default(now())
+  updatedAt              DateTime              @updatedAt
+
+  company         Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch          Branch           @relation(fields: [branchId], references: [id])
+  financialYear   FinancialYear    @relation(fields: [financialYearId], references: [id])
+  purchaseOrder   PurchaseOrder?   @relation(fields: [purchaseOrderId], references: [id])
+  salesOrder      SalesOrder?      @relation(fields: [salesOrderId], references: [id])
+  dispatch        VehicleDispatch? @relation(fields: [dispatchId], references: [id])
+  vendor          Vendor?          @relation(fields: [vendorId], references: [id])
+  transporter     Transporter?     @relation(fields: [transporterId], references: [id])
+  client          Client?          @relation(fields: [clientId], references: [id])
+  items           GRNItem[]
+  reconciliations Reconciliation[]
+
+  @@unique([companyId, financialYearId, docNumber])
+  @@index([companyId, branchId, financialYearId])
+}
+
+model GRNItem {
+  id          String  @id @default(cuid())
+  grnId       String
+  materialId  String
+  unitId      String
+  orderedQty  Decimal @default(0) @db.Decimal(14, 3)
+  challanQty  Decimal @default(0) @db.Decimal(14, 3)
+  receivedQty Decimal @default(0) @db.Decimal(14, 3)
+  shortageQty Decimal @default(0) @db.Decimal(14, 3)
+  excessQty   Decimal @default(0) @db.Decimal(14, 3)
+  rate        Decimal @default(0) @db.Decimal(14, 2)
+  gstPercent  Decimal @default(5) @db.Decimal(5, 2)
+  lineAmount  Decimal @default(0) @db.Decimal(14, 2)
+
+  grn      GRN          @relation(fields: [grnId], references: [id], onDelete: Cascade)
+  material Material     @relation(fields: [materialId], references: [id])
+  unit     MaterialUnit @relation(fields: [unitId], references: [id])
+}
+
+model StockLedger {
+  id              String            @id @default(cuid())
+  companyId       String
+  branchId        String
+  financialYearId String
+  materialId      String
+  movementType    StockMovementType
+  referenceType   String
+  referenceId     String
+  referenceDocNo  String
+  qtyIn           Decimal           @default(0) @db.Decimal(14, 3)
+  qtyOut          Decimal           @default(0) @db.Decimal(14, 3)
+  balanceAfter    Decimal           @default(0) @db.Decimal(14, 3)
+  rate            Decimal           @default(0) @db.Decimal(14, 2)
+  valueAmount     Decimal           @default(0) @db.Decimal(14, 2)
+  movementDate    DateTime
+  createdById     String
+  createdAt       DateTime          @default(now())
+
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch        Branch        @relation(fields: [branchId], references: [id])
+  financialYear FinancialYear @relation(fields: [financialYearId], references: [id])
+  material      Material      @relation(fields: [materialId], references: [id])
+
+  @@index([companyId, materialId, movementDate])
+}
+
+model Reconciliation {
+  id              String    @id @default(cuid())
+  companyId       String
+  branchId        String
+  financialYearId String
+  grnId           String
+  partyType       PartyType
+  partyId         String
+  challanQty      Decimal   @db.Decimal(14, 3)
+  weighbridgeQty  Decimal   @db.Decimal(14, 3)
+  varianceQty     Decimal   @db.Decimal(14, 3)
+  varianceAmount  Decimal   @db.Decimal(14, 2)
+  deductionAmount Decimal   @default(0) @db.Decimal(14, 2)
+  status          String    @default("OPEN")
+  resolutionNotes String?
+  resolvedById    String?
+  resolvedAt      DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch        Branch        @relation(fields: [branchId], references: [id])
+  financialYear FinancialYear @relation(fields: [financialYearId], references: [id])
+  grn           GRN           @relation(fields: [grnId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status])
+}
+
+// ============================================================================
+// INVOICES, ACCOUNTING, PAYMENTS, NOTES, FOLLOW-UPS & INTER-COMPANY TRANSFERS
+// ============================================================================
+
+model Invoice {
+  id                String        @id @default(cuid())
+  docNumber         String
+  companyId         String
+  branchId          String
+  financialYearId   String
+  invoiceType       InvoiceType
+  partyType         PartyType
+  partyId           String
+  partyInvoiceNo    String?
+  referenceType     String?
+  referenceId       String?
+  invoiceDate       DateTime
+  dueDate           DateTime
+  subtotal          Decimal       @default(0) @db.Decimal(14, 2)
+  gstAmount         Decimal       @default(0) @db.Decimal(14, 2)
+  totalAmount       Decimal       @db.Decimal(14, 2)
+  paidAmount        Decimal       @default(0) @db.Decimal(14, 2)
+  outstandingAmount Decimal       @db.Decimal(14, 2)
+  paymentStatus     InvoiceStatus @default(DUE)
+  remarks           String?
+  createdById       String
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  company       Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch        Branch              @relation(fields: [branchId], references: [id])
+  financialYear FinancialYear       @relation(fields: [financialYearId], references: [id])
+  allocations   PaymentAllocation[]
+
+  @@unique([companyId, financialYearId, docNumber])
+  @@index([companyId, invoiceType, paymentStatus])
+}
+
+model CreditDebitNote {
+  id              String   @id @default(cuid())
+  docNumber       String
+  companyId       String
+  branchId        String
+  financialYearId String
+  noteType        NoteType
+  partyType       PartyType
+  partyId         String
+  invoiceId       String?
+  noteDate        DateTime
+  amount          Decimal  @db.Decimal(14, 2)
+  reason          String
+  createdById     String
+  createdAt       DateTime @default(now())
+
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch        Branch        @relation(fields: [branchId], references: [id])
+  financialYear FinancialYear @relation(fields: [financialYearId], references: [id])
+
+  @@unique([companyId, financialYearId, docNumber])
+  @@index([companyId, partyType, partyId])
+}
+
+model LedgerEntry {
+  id              String          @id @default(cuid())
+  companyId       String
+  branchId        String
+  financialYearId String
+  partyType       PartyType
+  partyId         String
+  referenceType   String
+  referenceId     String
+  referenceDocNo  String
+  direction       LedgerDirection
+  amount          Decimal         @db.Decimal(14, 2)
+  description     String
+  entryDate       DateTime
+  dueDate         DateTime?
+  isReversal      Boolean         @default(false)
+  reversedEntryId String?
+  createdById     String
+  createdAt       DateTime        @default(now())
+
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch        Branch        @relation(fields: [branchId], references: [id])
+  financialYear FinancialYear @relation(fields: [financialYearId], references: [id])
+
+  @@index([companyId, partyType, partyId, entryDate])
+}
+
+model Payment {
+  id              String         @id @default(cuid())
+  docNumber       String
+  companyId       String
+  branchId        String
+  financialYearId String
+  paymentType     PaymentType
+  partyType       PartyType
+  partyId         String
+  paymentMode     PaymentMode
+  paymentDate     DateTime
+  amount          Decimal        @db.Decimal(14, 2)
+  tdsAmount       Decimal        @default(0) @db.Decimal(14, 2)
+  netAmount       Decimal        @db.Decimal(14, 2)
+  isAdvance       Boolean        @default(false)
+  isFifo          Boolean        @default(false)
+  fifoAllocations Json?
+  referenceNo     String?
+  bankName        String?
+  remarks         String?
+  approvalStatus  ApprovalStatus @default(APPROVED)
+  createdById     String
+  approvedById    String?
+  approvedAt      DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  company       Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch        Branch              @relation(fields: [branchId], references: [id])
+  financialYear FinancialYear       @relation(fields: [financialYearId], references: [id])
+  allocations   PaymentAllocation[]
+
+  @@unique([companyId, financialYearId, docNumber])
+  @@index([companyId, partyType, partyId])
+}
+
+model PaymentAllocation {
+  id        String   @id @default(cuid())
+  paymentId String
+  invoiceId String
+  amount    Decimal  @db.Decimal(14, 2)
+  createdAt DateTime @default(now())
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+model PaymentFollowUp {
+  id               String         @id @default(cuid())
+  companyId        String
+  branchId         String
+  financialYearId  String
+  partyType        PartyType
+  partyId          String
+  followUpDate     DateTime
+  nextFollowUpDate DateTime?
+  promisedAmount   Decimal?       @db.Decimal(14, 2)
+  contactPerson    String?
+  remarks          String
+  status           FollowUpStatus @default(OPEN)
+  assignedToId     String
+  createdById      String
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branch        Branch        @relation(fields: [branchId], references: [id])
+  financialYear FinancialYear @relation(fields: [financialYearId], references: [id])
+
+  @@index([companyId, status, nextFollowUpDate])
+}
+
+model InterCompanyTransfer {
+  id              String         @id @default(cuid())
+  docNumber       String
+  fromCompanyId   String
+  fromBranchId    String
+  toCompanyId     String
+  toBranchId      String
+  financialYearId String
+  transferType    TransferType
+  materialId      String?
+  qty             Decimal?       @db.Decimal(14, 3)
+  amount          Decimal        @db.Decimal(14, 2)
+  transferDate    DateTime
+  remarks         String?
+  status          TransferStatus @default(PENDING_APPROVAL)
+  approvalStatus  ApprovalStatus @default(PENDING_APPROVAL)
+  createdById     String
+  approvedById    String?
+  approvedAt      DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  fromCompany   Company       @relation("TransferFromCompany", fields: [fromCompanyId], references: [id])
+  fromBranch    Branch        @relation("TransferFromBranch", fields: [fromBranchId], references: [id])
+  toCompany     Company       @relation("TransferToCompany", fields: [toCompanyId], references: [id])
+  toBranch      Branch        @relation("TransferToBranch", fields: [toBranchId], references: [id])
+  financialYear FinancialYear @relation(fields: [financialYearId], references: [id])
+  material      Material?     @relation(fields: [materialId], references: [id])
+
+  @@unique([fromCompanyId, financialYearId, docNumber])
+  @@index([fromCompanyId, toCompanyId])
+}

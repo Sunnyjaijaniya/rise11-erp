@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: rise11-erp-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: rise11
+      POSTGRES_PASSWORD: rise11_secure_password
+      POSTGRES_DB: rise11_erp
+      TZ: Asia/Kolkata
+    ports:
+      - "5432:5432"
+    volumes:
+      - rise11_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rise11 -d rise11_erp"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  rise11_pgdata:

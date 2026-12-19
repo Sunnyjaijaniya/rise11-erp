@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rise11 ERP — Construction Material Supply</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --sidebar: #0f172a;
+      --sidebar-text: #cbd5e1;
+      --sidebar-active: #1e293b;
+      --accent: #d97706;
+      --accent-hover: #b45309;
+      --accent-soft: #fef3c7;
+      --success: #16a34a;
+      --success-soft: #dcfce7;
+      --warning: #ea580c;
+      --warning-soft: #ffedd5;
+      --danger: #dc2626;
+      --danger-soft: #fee2e2;
+      --info: #2563eb;
+      --info-soft: #dbeafe;
+      --radius: 10px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      min-height: 100vh;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: 248px;
+      background: var(--sidebar);
+      color: var(--sidebar-text);
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+    .brand {
+      padding: 20px 20px 16px;
+      border-bottom: 1px solid #1e293b;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: #fff;
+      font-weight: 800;
+      font-size: 16px;
+      display: grid;
+      place-items: center;
+      letter-spacing: -0.5px;
+      flex-shrink: 0;
+    }
+    .brand-name {
+      color: #fff;
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.2px;
+    }
+    .brand-sub {
+      font-size: 11px;
+      color: #94a3b8;
+    }
+    .nav {
+      padding: 14px 12px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 10px 12px;
+      border: none;
+      background: transparent;
+      color: var(--sidebar-text);
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 13.5px;
+      font-weight: 500;
+      text-align: left;
+      transition: background 0.15s, color 0.15s;
+    }
+    .nav-btn:hover { background: var(--sidebar-active); color: #fff; }
+    .nav-btn.active { background: var(--accent); color: #fff; font-weight: 600; }
+    .nav-badge {
+      margin-left: auto;
+      background: rgba(255,255,255,0.16);
+      color: #fff;
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 999px;
+    }
+    .sidebar-footer {
+      padding: 14px 16px;
+      border-top: 1px solid #1e293b;
+      font-size: 12px;
+      color: #94a3b8;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    /* Main */
+    .main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .page-title { font-size: 18px; font-weight: 700; }
+    .page-subtitle { font-size: 12px; color: var(--muted); }
+    .topbar-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .content {
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      max-width: 1400px;
+      width: 100%;
+    }
+
+    /* Controls & Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .btn:hover { background: var(--surface-2); }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 6px; }
+    .btn-danger { color: var(--danger); border-color: #fecaca; background: #fff; }
+    .btn-danger:hover { background: var(--danger-soft); }
+
+    .input, .select {
+      padding: 8px 11px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13px;
+      background: var(--surface);
+      color: var(--text);
+      outline: none;
+    }
+    .input:focus, .select:focus { border-color: var(--accent); }
+
+    /* Cards & Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 18px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }
+    .kpi-value { font-size: 24px; font-weight: 800; margin-top: 6px; letter-spacing: -0.5px; }
+    .kpi-meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 960px) {
+      .grid-2 { grid-template-columns: 1fr; }
+      .sidebar { width: 200px; }
+    }
+    @media (max-width: 720px) {
+      body { flex-direction: column; }
+      .sidebar { width: 100%; height: auto; position: static; }
+      .nav { flex-direction: row; overflow-x: auto; }
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .card-title { font-size: 15px; font-weight: 700; }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left;
+      padding: 10px 12px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    td {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #fafafa; }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge-success { background: var(--success-soft); color: var(--success); }
+    .badge-warning { background: var(--warning-soft); color: var(--warning); }
+    .badge-danger { background: var(--danger-soft); color: var(--danger); }
+    .badge-info { background: var(--info-soft); color: var(--info); }
+    .badge-neutral { background: #e2e8f0; color: #334155; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 520px;
+      box-shadow: 0 20px 40px rgba(15, 23, 42, 0.25);
+      overflow: hidden;
+    }
+    .modal-head {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      font-size: 15px;
+    }
+    .modal-body {
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: 75vh;
+      overflow-y: auto;
+    }
+    .modal-foot {
+      padding: 14px 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      background: var(--surface-2);
+    }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field label { font-size: 12px; font-weight: 600; color: var(--muted); }
+
+    .empty { text-align: center; padding: 28px; color: var(--muted); }
+    .text-right { text-align: right; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+  </style>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">R11</div>
+      <div>
+        <div class="brand-name">Rise11 ERP</div>
+        <div class="brand-sub">Construction Material Supply</div>
+      </div>
+    </div>
+    <nav class="nav" id="nav">
+      <button class="nav-btn active" data-tab="dashboard">Dashboard</button>
+      <button class="nav-btn" data-tab="inventory">Materials &amp; Stock <span class="nav-badge" id="badge-low">0</span></button>
+      <button class="nav-btn" data-tab="orders">Site Sales Orders <span class="nav-badge" id="badge-orders">0</span></button>
+      <button class="nav-btn" data-tab="procurement">Suppliers &amp; POs</button>
+      <button class="nav-btn" data-tab="fleet">Fleet &amp; Dispatch</button>
+    </nav>
+    <div class="sidebar-footer">
+      <div>Yard: Central Depot A &amp; B</div>
+      <button class="btn btn-sm" id="reset-demo-btn" style="background:#1e293b;color:#e2e8f0;border-color:#334155;">Reset Demo Data</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <div class="page-title" id="page-title">Dashboard</div>
+        <div class="page-subtitle" id="page-subtitle">Real-time overview of yards, site orders, and dispatches</div>
+      </div>
+      <div class="topbar-actions" id="topbar-actions"></div>
+    </header>
+
+    <section class="content" id="content"></section>
+  </main>
+
+  <!-- Reusable Modal -->
+  <div class="modal-backdrop" id="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <span id="modal-title">Modal</span>
+        <button class="btn btn-sm" id="modal-close">✕</button>
+      </div>
+      <form id="modal-form">
+        <div class="modal-body" id="modal-body"></div>
+        <div class="modal-foot">
+          <button type="button" class="btn" id="modal-cancel">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="modal-submit">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "rise11_erp_v1";
+
+    const DEFAULT_DATA = {
+      materials: [
+        { id: "MAT-101", name: "OPC 53 Grade Cement", category: "Cement", unit: "Bags (50kg)", stock: 1450, minStock: 500, rate: 415, yard: "Depot A - Shed 1" },
+        { id: "MAT-102", name: "TMT Steel Bar Fe 500D (12mm)", category: "Steel", unit: "MT", stock: 38.5, minStock: 15, rate: 62500, yard: "Depot A - Steel Yard" },
+        { id: "MAT-103", name: "TMT Steel Bar Fe 500D (16mm)", category: "Steel", unit: "MT", stock: 11.2, minStock: 15, rate: 63200, yard: "Depot A - Steel Yard" },
+        { id: "MAT-104", name: "Crushed Aggregate (20mm)", category: "Aggregates", unit: "Cu.Ft", stock: 6800, minStock: 2500, rate: 48, yard: "Depot B - Bay 3" },
+        { id: "MAT-105", name: "Washed M-Sand (Plastering)", category: "Sand", unit: "Cu.Ft", stock: 1900, minStock: 2000, rate: 56, yard: "Depot B - Bay 1" },
+        { id: "MAT-106", name: "AAC Lightweight Blocks (600x200x150)", category: "Masonry", unit: "Pcs", stock: 4200, minStock: 1500, rate: 68, yard: "Depot A - Open Lot" },
+        { id: "MAT-107", name: "Ready-Mix Concrete M25", category: "Concrete", unit: "Cu.M", stock: 110, minStock: 40, rate: 5400, yard: "Batching Plant 1" },
+        { id: "MAT-108", name: "Integral Waterproofing Liquid", category: "Chemicals", unit: "Liters", stock: 320, minStock: 100, rate: 210, yard: "Depot A - Store" }
+      ],
+      orders: [
+        { id: "SO-2041", client: "Apex Infra Builders", site: "Skyline Tower Phase II, Sector 14", materialId: "MAT-101", qty: 400, total: 195880, status: "Delivered", date: "2026-12-12" },
+        { id: "SO-2042", client: "MetroLink Contractors", site: "Ring Road Flyover Pier 9", materialId: "MAT-102", qty: 12, total: 885000, status: "Dispatched", date: "2026-12-13" },
+        { id: "SO-2043", client: "Greenfield Housing", site: "Emerald Enclave, Plot 22", materialId: "MAT-104", qty: 1200, total: 67968, status: "Pending", date: "2026-12-14" },
+        { id: "SO-2044", client: "Apex Infra Builders", site: "Skyline Tower Phase II, Sector 14", materialId: "MAT-107", qty: 24, total: 152928, status: "Pending", date: "2026-12-14" }
+      ],
+      suppliers: [
+        { id: "SUP-01", name: "UltraCore Cement Works", category: "Cement", phone: "+91 98201 44110", leadDays: 2 },
+        { id: "SUP-02", name: "Bharat Alloys & Steel Mills", category: "Steel", phone: "+91 98112 77320", leadDays: 4 },
+        { id: "SUP-03", name: "Deccan Stone Crushers", category: "Aggregates & Sand", phone: "+91 97650 11890", leadDays: 1 }
+      ],
+      purchaseOrders: [
+        { id: "PO-881", supplierId: "SUP-02", materialId: "MAT-103", qty: 20, cost: 1220000, status: "Ordered", date: "2026-12-13" },
+        { id: "PO-882", supplierId: "SUP-03", materialId: "MAT-105", qty: 3000, cost: 156000, status: "Draft", date: "2026-12-14" },
+        { id: "PO-880", supplierId: "SUP-01", materialId: "MAT-101", qty: 600, cost: 234000, status: "Received", date: "2026-12-10" }
+      ],
+      dispatches: [
+        { id: "DSP-501", vehicle: "MH-12-TR-4490 (16T Tipper)", driver: "Ramesh Yadav", orderId: "SO-2042", destination: "Ring Road Flyover Pier 9", status: "In Transit", time: "10:15 AM" },
+        { id: "DSP-502", vehicle: "MH-12-RM-8821 (Transit Mixer)", driver: "Suresh Patil", orderId: "SO-2044", destination: "Skyline Tower Phase II", status: "Loading", time: "11:45 AM" },
+        { id: "DSP-503", vehicle: "MH-14-CX-1904 (Flatbed)", driver: "Vikram Singh", orderId: "SO-2041", destination: "Skyline Tower Phase II", status: "Completed", time: "Yesterday" }
+      ]
+    };
+
+    let state = loadState();
+    let activeTab = "dashboard";
+    let searchTerm = "";
+    let categoryFilter = "All";
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : structuredClone(DEFAULT_DATA);
+      } catch {
+        return structuredClone(DEFAULT_DATA);
+      }
+    }
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      updateSidebarBadges();
+    }
+
+    const fmtINR = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 });
+    const getMaterial = (id) => state.materials.find((m) => m.id === id);
+    const getSupplier = (id) => state.suppliers.find((s) => s.id === id);
+
+    function updateSidebarBadges() {
+      const lowCount = state.materials.filter((m) => m.stock <= m.minStock).length;
+      const pendingOrders = state.orders.filter((o) => o.status !== "Delivered").length;
+      document.getElementById("badge-low").textContent = lowCount;
+      document.getElementById("badge-orders").textContent = pendingOrders;
+    }
+
+    // Modal Engine
+    const backdrop = document.getElementById("modal-backdrop");
+    const modalForm = document.getElementById("modal-form");
+    let currentSubmitHandler = null;
+
+    function openModal(title, bodyHTML, onSubmit, submitLabel = "Save") {
+      document.getElementById("modal-title").textContent = title;
+      document.getElementById("modal-body").innerHTML = bodyHTML;
+      document.getElementById("modal-submit").textContent = submitLabel;
+      currentSubmitHandler = onSubmit;
+      backdrop.classList.add("open");
+    }
+    function closeModal() {
+      backdrop.classList.remove("open");
+      currentSubmitHandler = null;
+    }
+    document.getElementById("modal-close").onclick = closeModal;
+    document.getElementById("modal-cancel").onclick = closeModal;
+    backdrop.onclick = (e) => { if (e.target === backdrop) closeModal(); };
+    modalForm.onsubmit = (e) => {
+      e.preventDefault();
+      if (currentSubmitHandler) currentSubmitHandler(new FormData(modalForm));
+    };
+
+    // Navigation
+    document.getElementById("nav").addEventListener("click", (e) => {
+      const btn = e.target.closest(".nav-btn");
+      if (!btn) return;
+      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeTab = btn.dataset.tab;
+      searchTerm = "";
+      categoryFilter = "All";
+      render();
+    });
+
+    document.getElementById("reset-demo-btn").onclick = () => {
+      if (confirm("Reset Rise11 ERP to default demo data?")) {
+        state = structuredClone(DEFAULT_DATA);
+        saveState();
+        render();
+      }
+    };
+
+    function render() {
+      updateSidebarBadges();
+      const titleEl = document.getElementById("page-title");
+      const subEl = document.getElementById("page-subtitle");
+      const actionsEl = document.getElementById("topbar-actions");
+      const contentEl = document.getElementById("content");
+
+      if (activeTab === "dashboard") {
+        titleEl.textContent = "Dashboard";
+        subEl.textContent = "Real-time overview of yards, site orders, and dispatches";
+        actionsEl.innerHTML = `
+          <button class="btn" onclick="openNewOrderModal()">+ New Site Order</button>
+          <button class="btn btn-primary" onclick="openAddMaterialModal()">+ Add Material</button>
+        `;
+        contentEl.innerHTML = renderDashboard();
+      } else if (activeTab === "inventory") {
+        titleEl.textContent = "Materials & Inventory";
+        subEl.textContent = "Manage cement, steel, aggregates, sand, and batching stock";
+        actionsEl.innerHTML = `<button class="btn btn-primary" onclick="openAddMaterialModal()">+ Add Material</button>`;
+        contentEl.innerHTML = renderInventory();
+      } else if (activeTab === "orders") {
+        titleEl.textContent = "Site Sales Orders";
+        subEl.textContent = "Contractor orders, 18% GST billing, and site fulfillment";
+        actionsEl.innerHTML = `<button class="btn btn-primary" onclick="openNewOrderModal()">+ Create Site Order</button>`;
+        contentEl.innerHTML = renderOrders();
+      } else if (activeTab === "procurement") {
+        titleEl.textContent = "Suppliers & Procurement";
+        subEl.textContent = "Vendor directory and inward purchase orders";
+        actionsEl.innerHTML = `<button class="btn btn-primary" onclick="openNewPOModal()">+ New Purchase Order</button>`;
+        contentEl.innerHTML = renderProcurement();
+      } else if (activeTab === "fleet") {
+        titleEl.textContent = "Fleet & Dispatch";
+        subEl.textContent = "Tippers, transit mixers, and delivery challans";
+        actionsEl.innerHTML = `<button class="btn btn-primary" onclick="openNewDispatchModal()">+ Assign Dispatch</button>`;
+        contentEl.innerHTML = renderFleet();
+      }
+    }
+
+    function renderDashboard() {
+      const totalValue = state.materials.reduce((sum, m) => sum + m.stock * m.rate, 0);
+      const lowItems = state.materials.filter((m) => m.stock <= m.minStock);
+      const activeOrders = state.orders.filter((o) => o.status !== "Delivered");
+      const orderRevenue = state.orders.reduce((sum, o) => sum + o.total, 0);
+      const inTransit = state.dispatches.filter((d) => d.status !== "Completed").length;
+
+      return `
+        <div class="kpi-grid">
+          <div class="card">
+            <div class="kpi-label">Total Yard Stock Value</div>
+            <div class="kpi-value">${fmtINR(totalValue)}</div>
+            <div class="kpi-meta">${state.materials.length} active construction SKUs</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Site Order Book</div>
+            <div class="kpi-value">${fmtINR(orderRevenue)}</div>
+            <div class="kpi-meta">${activeOrders.length} active orders pending delivery</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Low Stock Alerts</div>
+            <div class="kpi-value" style="color:${lowItems.length ? 'var(--danger)' : 'var(--success)'}">${lowItems.length}</div>
+            <div class="kpi-meta">${lowItems.length ? 'Needs immediate PO restock' : 'All materials above min level'}</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Active Fleet Dispatches</div>
+            <div class="kpi-value">${inTransit}</div>
+            <div class="kpi-meta">${state.dispatches.length} total challans logged</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Recent Site Sales Orders</div>
+              <button class="btn btn-sm" onclick="switchTab('orders')">View All</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Order</th><th>Client &amp; Site</th><th>Material</th><th>Total (incl. GST)</th><th>Status</th></tr></thead>
+                <tbody>
+                  ${state.orders.slice(0, 5).map((o) => {
+                    const mat = getMaterial(o.materialId);
+                    return `<tr>
+                      <td class="mono">${o.id}</td>
+                      <td><strong>${o.client}</strong><br><span style="color:var(--muted);font-size:12px">${o.site}</span></td>
+                      <td>${mat ? mat.name : o.materialId} (${o.qty})</td>
+                      <td><strong>${fmtINR(o.total)}</strong></td>
+                      <td>${statusBadge(o.status)}</td>
+                    </tr>`;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Reorder &amp; Low Stock Watch</div>
+              <button class="btn btn-sm" onclick="switchTab('inventory')">Manage Stock</button>
+            </div>
+            ${lowItems.length ? `
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Material</th><th>Current</th><th>Min</th><th>Action</th></tr></thead>
+                  <tbody>
+                    ${lowItems.map((m) => `
+                      <tr>
+                        <td><strong>${m.name}</strong><br><span style="color:var(--muted);font-size:12px">${m.yard}</span></td>
+                        <td style="color:var(--danger);font-weight:700">${m.stock} ${m.unit}</td>
+                        <td>${m.minStock}</td>
+                        <td><button class="btn btn-sm btn-primary" onclick="openAdjustStockModal('${m.id}')">+ Stock In</button></td>
+                      </tr>
+                    `).join("")}
+                  </tbody>
+                </table>
+              </div>
+            ` : `<div class="empty">All construction materials are sufficiently stocked.</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderInventory() {
+      const categories = ["All", ...new Set(state.materials.map((m) => m.category))];
+      const filtered = state.materials.filter((m) => {
+        const matchCat = categoryFilter === "All" || m.category === categoryFilter;
+        const q = searchTerm.toLowerCase();
+        const matchQ = !q || m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q) || m.yard.toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+
+      return `
+        <div class="card">
+          <div class="card-header">
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
+              <input class="input" placeholder="Search material, SKU, yard..." value="${searchTerm}" oninput="searchTerm=this.value;renderContentOnly()" />
+              <select class="select" onchange="categoryFilter=this.value;render()">
+                ${categories.map((c) => `<option value="${c}" ${c === categoryFilter ? "selected" : ""}>${c}</option>`).join("")}
+              </select>
+            </div>
+            <div style="color:var(--muted);font-size:12.5px">Showing ${filtered.length} of ${state.materials.length} materials</div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>SKU</th><th>Material</th><th>Category</th><th>Stock</th><th>Min Level</th><th>Unit Rate</th><th>Yard Location</th><th class="text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filtered.map((m) => {
+                  const isLow = m.stock <= m.minStock;
+                  return `<tr>
+                    <td class="mono">${m.id}</td>
+                    <td><strong>${m.name}</strong></td>
+                    <td><span class="badge badge-neutral">${m.category}</span></td>
+                    <td><span class="badge ${isLow ? "badge-danger" : "badge-success"}">${m.stock} ${m.unit}</span></td>
+                    <td>${m.minStock} ${m.unit}</td>
+                    <td>${fmtINR(m.rate)}</td>
+                    <td>${m.yard}</td>
+                    <td class="text-right" style="white-space:nowrap">
+                      <button class="btn btn-sm" onclick="openAdjustStockModal('${m.id}')">Adjust Stock</button>
+                      <button class="btn btn-sm btn-danger" onclick="deleteMaterial('${m.id}')">Delete</button>
+                    </td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderOrders() {
+      return `
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">All Construction Site Orders</div>
+            <div style="color:var(--muted);font-size:12px">Includes 18% GST calculation</div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Order ID</th><th>Date</th><th>Contractor / Client</th><th>Delivery Site</th><th>Material &amp; Qty</th><th>Total (18% GST)</th><th>Status</th><th class="text-right">Advance</th></tr>
+              </thead>
+              <tbody>
+                ${state.orders.map((o) => {
+                  const mat = getMaterial(o.materialId);
+                  return `<tr>
+                    <td class="mono">${o.id}</td>
+                    <td>${o.date}</td>
+                    <td><strong>${o.client}</strong></td>
+                    <td>${o.site}</td>
+                    <td>${mat ? mat.name : o.materialId} — <strong>${o.qty}</strong> ${mat ? mat.unit : ""}</td>
+                    <td><strong>${fmtINR(o.total)}</strong></td>
+                    <td>${statusBadge(o.status)}</td>
+                    <td class="text-right">
+                      ${o.status === "Pending" ? `<button class="btn btn-sm btn-primary" onclick="advanceOrder('${o.id}','Dispatched')">Dispatch</button>` : ""}
+                      ${o.status === "Dispatched" ? `<button class="btn btn-sm" onclick="advanceOrder('${o.id}','Delivered')">Mark Delivered</button>` : ""}
+                      ${o.status === "Delivered" ? `<span style="color:var(--muted);font-size:12px">Completed</span>` : ""}
+                    </td>
+                  </tr>`;
+                }).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderProcurement() {
+      return `
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Purchase Orders (Inward Stock)</div></div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>PO #</th><th>Supplier</th><th>Material</th><th>Qty</th><th>Cost</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                  ${state.purchaseOrders.map((po) => {
+                    const sup = getSupplier(po.supplierId);
+                    const mat = getMaterial(po.materialId);
+                    return `<tr>
+                      <td class="mono">${po.id}</td>
+                      <td>${sup ? sup.name : po.supplierId}</td>
+                      <td>${mat ? mat.name : po.materialId}</td>
+                      <td>${po.qty}</td>
+                      <td>${fmtINR(po.cost)}</td>
+                      <td>${statusBadge(po.status)}</td>
+                      <td>
+                        ${po.status !== "Received" ? `<button class="btn btn-sm btn-primary" onclick="receivePO('${po.id}')">Receive Stock</button>` : `<span style="color:var(--muted);font-size:12px">Stocked</span>`}
+                      </td>
+                    </tr>`;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Approved Material Suppliers</div>
+              <button class="btn btn-sm" onclick="openAddSupplierModal()">+ Add Supplier</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Supplier</th><th>Specialty</th><th>Contact</th><th>Lead</th></tr></thead>
+                <tbody>
+                  ${state.suppliers.map((s) => `
+                    <tr>
+                      <td><strong>${s.name}</strong></td>
+                      <td>${s.category}</td>
+                      <td class="mono">${s.phone}</td>
+                      <td>${s.leadDays}d</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderFleet() {
+      return `
+        <div class="card">
+          <div class="card-header"><div class="card-title">Vehicle &amp; Delivery Challan Log</div></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Challan</th><th>Vehicle</th><th>Driver</th><th>Order Ref</th><th>Destination</th><th>Time</th><th>Status</th><th class="text-right">Update</th></tr></thead>
+              <tbody>
+                ${state.dispatches.map((d) => `
+                  <tr>
+                    <td class="mono">${d.id}</td>
+                    <td><strong>${d.vehicle}</strong></td>
+                    <td>${d.driver}</td>
+                    <td class="mono">${d.orderId}</td>
+                    <td>${d.destination}</td>
+                    <td>${d.time}</td>
+                    <td>${statusBadge(d.status)}</td>
+                    <td class="text-right">
+                      ${d.status === "Loading" ? `<button class="btn btn-sm btn-primary" onclick="advanceDispatch('${d.id}','In Transit')">Depart</button>` : ""}
+                      ${d.status === "In Transit" ? `<button class="btn btn-sm" onclick="advanceDispatch('${d.id}','Completed')">Mark Arrived</button>` : ""}
+                      ${d.status === "Completed" ? `<span style="color:var(--muted);font-size:12px">Done</span>` : ""}
+                    </td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    function statusBadge(status) {
+      const map = {
+        Delivered: "badge-success",
+        Received: "badge-success",
+        Completed: "badge-success",
+        Dispatched: "badge-info",
+        "In Transit": "badge-info",
+        Ordered: "badge-info",
+        Pending: "badge-warning",
+        Loading: "badge-warning",
+        Draft: "badge-neutral"
+      };
+      return `<span class="badge ${map[status] || "badge-neutral"}">${status}</span>`;
+    }
+
+    function switchTab(tab) {
+      document.querySelector(`.nav-btn[data-tab="${tab}"]`).click();
+    }
+
+    function renderContentOnly() {
+      document.getElementById("content").innerHTML = renderInventory();
+    }
+
+    // Actions & Modals
+    window.openAddMaterialModal = () => {
+      openModal("Add Construction Material", `
+        <div class="field"><label>Material Name</label><input class="input" name="name" required placeholder="e.g. PPC Cement / River Sand" /></div>
+        <div class="form-row">
+          <div class="field"><label>Category</label>
+            <select class="select" name="category">
+              <option>Cement</option><option>Steel</option><option>Aggregates</option><option>Sand</option><option>Masonry</option><option>Concrete</option><option>Chemicals</option>
+            </select>
+          </div>
+          <div class="field"><label>Unit</label><input class="input" name="unit" required placeholder="Bags / MT / Cu.Ft / Pcs" /></div>
+        </div>
+        <div class="form-row">
+          <div class="field"><label>Opening Stock</label><input class="input" type="number" step="any" name="stock" required value="100" /></div>
+          <div class="field"><label>Minimum Alert Level</label><input class="input" type="number" step="any" name="minStock" required value="25" /></div>
+        </div>
+        <div class="form-row">
+          <div class="field"><label>Rate per Unit (₹)</label><input class="input" type="number" step="any" name="rate" required value="400" /></div>
+          <div class="field"><label>Yard Location</label><input class="input" name="yard" required value="Depot A" /></div>
+        </div>
+      `, (fd) => {
+        const id = "MAT-" + (101 + state.materials.length + Math.floor(Math.random() * 90));
+        state.materials.push({
+          id,
+          name: fd.get("name").trim(),
+          category: fd.get("category"),
+          unit: fd.get("unit").trim(),
+          stock: Number(fd.get("stock")),
+          minStock: Number(fd.get("minStock")),
+          rate: Number(fd.get("rate")),
+          yard: fd.get("yard").trim()
+        });
+        saveState();
+        closeModal();
+        render();
+      }, "Add Material");
+    };
+
+    window.openAdjustStockModal = (id) => {
+      const m = getMaterial(id);
+      if (!m) return;
+      openModal(`Adjust Stock — ${m.name}`, `
+        <div style="font-size:13px;color:var(--muted)">Current Stock: <strong>${m.stock} ${m.unit}</strong></div>
+        <div class="form-row">
+          <div class="field"><label>Movement Type</label>
+            <select class="select" name="type"><option value="in">Stock In (+)</option><option value="out">Stock Out (-)</option></select>
+          </div>
+          <div class="field"><label>Quantity (${m.unit})</label><input class="input" type="number" step="any" min="0.1" name="qty" required /></div>
+        </div>
+      `, (fd) => {
+        const qty = Number(fd.get("qty"));
+        m.stock = fd.get("type") === "in" ? +(m.stock + qty).toFixed(2) : Math.max(0, +(m.stock - qty).toFixed(2));
+        saveState();
+        closeModal();
+        render();
+      }, "Update Stock");
+    };
+
+    window.deleteMaterial = (id) => {
+      if (!confirm("Delete this material SKU?")) return;
+      state.materials = state.materials.filter((m) => m.id !== id);
+      saveState();
+      render();
+    };
+
+    window.openNewOrderModal = () => {
+      openModal("New Site Sales Order", `
+        <div class="field"><label>Contractor / Builder Name</label><input class="input" name="client" required placeholder="e.g. Horizon Infra Pvt Ltd" /></div>
+        <div class="field"><label>Delivery Site Address</label><input class="input" name="site" required placeholder="e.g. Plot 18, Tech Park Phase 2" /></div>
+        <div class="form-row">
+          <div class="field"><label>Material</label>
+            <select class="select" name="materialId">
+              ${state.materials.map((m) => `<option value="${m.id}">${m.name} (${m.stock} ${m.unit} avail)</option>`).join("")}
+            </select>
+          </div>
+          <div class="field"><label>Quantity</label><input class="input" type="number" step="any" min="1" name="qty" required value="50" /></div>
+        </div>
+      `, (fd) => {
+        const mat = getMaterial(fd.get("materialId"));
+        const qty = Number(fd.get("qty"));
+        if (!mat) return;
+        if (qty > mat.stock) {
+          alert(`Insufficient stock! Available: ${mat.stock} ${mat.unit}`);
+          return;
+        }
+        mat.stock = +(mat.stock - qty).toFixed(2);
+        const total = Math.round(qty * mat.rate * 1.18);
+        state.orders.unshift({
+          id: "SO-" + (2045 + state.orders.length),
+          client: fd.get("client").trim(),
+          site: fd.get("site").trim(),
+          materialId: mat.id,
+          qty,
+          total,
+          status: "Pending",
+          date: new Date().toISOString().slice(0, 10)
+        });
+        saveState();
+        closeModal();
+        render();
+      }, "Create Order");
+    };
+
+    window.advanceOrder = (id, nextStatus) => {
+      const o = state.orders.find((x) => x.id === id);
+      if (o) { o.status = nextStatus; saveState(); render(); }
+    };
+
+    window.openNewPOModal = () => {
+      openModal("New Purchase Order", `
+        <div class="field"><label>Supplier</label>
+          <select class="select" name="supplierId">
+            ${state.suppliers.map((s) => `<option value="${s.id}">${s.name} (${s.category})</option>`).join("")}
+          </select>
+        </div>
+        <div class="form-row">
+          <div class="field"><label>Material</label>
+            <select class="select" name="materialId">
+              ${state.materials.map((m) => `<option value="${m.id}">${m.name}</option>`).join("")}
+            </select>
+          </div>
+          <div class="field"><label>Order Quantity</label><input class="input" type="number" step="any" min="1" name="qty" required value="100" /></div>
+        </div>
+      `, (fd) => {
+        const mat = getMaterial(fd.get("materialId"));
+        const qty = Number(fd.get("qty"));
+        state.purchaseOrders.unshift({
+          id: "PO-" + (883 + state.purchaseOrders.length),
+          supplierId: fd.get("supplierId"),
+          materialId: mat.id,
+          qty,
+          cost: Math.round(qty * mat.rate * 0.92),
+          status: "Ordered",
+          date: new Date().toISOString().slice(0, 10)
+        });
+        saveState();
+        closeModal();
+        render();
+      }, "Issue PO");
+    };
+
+    window.receivePO = (id) => {
+      const po = state.purchaseOrders.find((p) => p.id === id);
+      if (!po || po.status === "Received") return;
+      const mat = getMaterial(po.materialId);
+      if (mat) mat.stock = +(mat.stock + po.qty).toFixed(2);
+      po.status = "Received";
+      saveState();
+      render();
+    };
+
+    window.openAddSupplierModal = () => {
+      openModal("Add Material Supplier", `
+        <div class="field"><label>Supplier Name</label><input class="input" name="name" required /></div>
+        <div class="form-row">
+          <div class="field"><label>Category</label><input class="input" name="category" required placeholder="Cement / Steel / Aggregates" /></div>
+          <div class="field"><label>Phone</label><input class="input" name="phone" required placeholder="+91 98..." /></div>
+        </div>
+        <div class="field"><label>Lead Time (Days)</label><input class="input" type="number" name="leadDays" value="2" required /></div>
+      `, (fd) => {
+        state.suppliers.push({
+          id: "SUP-0" + (state.suppliers.length + 1),
+          name: fd.get("name").trim(),
+          category: fd.get("category").trim(),
+          phone: fd.get("phone").trim(),
+          leadDays: Number(fd.get("leadDays"))
+        });
+        saveState();
+        closeModal();
+        render();
+      }, "Save Supplier");
+    };
+
+    window.openNewDispatchModal = () => {
+      openModal("Assign Fleet Dispatch", `
+        <div class="field"><label>Vehicle Number &amp; Type</label><input class="input" name="vehicle" required placeholder="e.g. MH-12-TR-7710 (16T Tipper)" /></div>
+        <div class="form-row">
+          <div class="field"><label>Driver Name</label><input class="input" name="driver" required /></div>
+          <div class="field"><label>Site Order</label>
+            <select class="select" name="orderId">
+              ${state.orders.map((o) => `<option value="${o.id}">${o.id} — ${o.client}</option>`).join("")}
+            </select>
+          </div>
+        </div>
+      `, (fd) => {
+        const order = state.orders.find((o) => o.id === fd.get("orderId"));
+        state.dispatches.unshift({
+          id: "DSP-" + (504 + state.dispatches.length),
+          vehicle: fd.get("vehicle").trim(),
+          driver: fd.get("driver").trim(),
+          orderId: fd.get("orderId"),
+          destination: order ? order.site : "Construction Site",
+          status: "Loading",
+          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+        });
+        saveState();
+        closeModal();
+        render();
+      }, "Create Challan");
+    };
+
+    window.advanceDispatch = (id, nextStatus) => {
+      const d = state.dispatches.find((x) => x.id === id);
+      if (d) { d.status = nextStatus; saveState(); render(); }
+    };
+
+    render();
+  </script>
+</body>
+</html>
