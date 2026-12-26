@@ -22,6 +22,7 @@ enum ApprovalStatus {
 enum ProcurementMode {
   DIRECT_CRUSHER
   TRANSPORTER_SOURCED
+  FOR
   OTHER_SUPPLIER
 }
 
@@ -67,8 +68,9 @@ enum GRNVerificationStatus {
 
 enum VendorType {
   CRUSHER
-  SUPPLIER
   TRANSPORTER
+  FOR
+  SUPPLIER
   SERVICE_PROVIDER
   OTHER
 }
@@ -200,6 +202,7 @@ model Company {
   userCompanyRoles  UserCompanyRole[]
   documentSequences DocumentSequence[]
   materialUnits     MaterialUnit[]
+  paymentTerms      PaymentTerm[]
   materials         Material[]
   vendors           Vendor[]
   clients           Client[]
@@ -443,6 +446,22 @@ model Attachment {
 // MASTERS
 // ============================================================================
 
+model PaymentTerm {
+  id          String   @id @default(cuid())
+  companyId   String
+  code        String
+  name        String
+  creditDays  Int      @default(0)
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, code])
+  @@index([companyId])
+}
+
 model MaterialUnit {
   id               String   @id @default(cuid())
   companyId        String
@@ -477,6 +496,8 @@ model Material {
   tolerancePercent    Decimal  @default(2) @db.Decimal(5, 2)
   minStock            Decimal  @default(0) @db.Decimal(14, 3)
   currentStock        Decimal  @default(0) @db.Decimal(14, 3)
+  attachmentName      String?
+  attachmentUrl       String?
   isActive            Boolean  @default(true)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
@@ -511,9 +532,14 @@ model Vendor {
   creditLimit    Decimal    @default(0) @db.Decimal(14, 2)
   creditDays     Int        @default(30)
   openingBalance Decimal    @default(0) @db.Decimal(14, 2)
-  bankDetails    Json?
-  paymentTerms   String?
-  isActive       Boolean    @default(true)
+  bankDetails       Json?
+  paymentTerms      String?
+  taxMode           String?    @default("GST")
+  tdsPercent        Decimal    @default(0) @db.Decimal(5, 2)
+  alternateContacts Json?
+  attachmentName    String?
+  attachmentUrl     String?
+  isActive          Boolean    @default(true)
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
 
@@ -542,9 +568,13 @@ model Client {
   state           String?
   creditLimit     Decimal  @default(0) @db.Decimal(14, 2)
   creditDays      Int      @default(30)
-  openingBalance  Decimal  @default(0) @db.Decimal(14, 2)
-  paymentTerms    String?
-  isActive        Boolean  @default(true)
+  openingBalance    Decimal  @default(0) @db.Decimal(14, 2)
+  paymentTerms      String?
+  alternateContacts Json?
+  deliveryAddresses Json?
+  attachmentName    String?
+  attachmentUrl     String?
+  isActive          Boolean  @default(true)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

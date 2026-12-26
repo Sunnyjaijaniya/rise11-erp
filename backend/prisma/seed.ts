@@ -264,7 +264,21 @@ async function main() {
     create: { userId: accUser.id, companyId: c1.id, branchId: b1.id, roleId: roleMap.get('ACCOUNTS_SENIOR')! },
   });
 
-  // 5. Masters for R11 (including all 6 default units: MT, CFT, BRASS, TON, CUM, LOAD)
+  // 5. Masters for R11 (Payment Terms, Units, Materials, Vendors, Clients)
+  const defaultTerms = [
+    { code: 'ADV', name: '100% Advance', creditDays: 0, description: 'Full payment before material dispatch' },
+    { code: 'COD', name: 'Against Delivery', creditDays: 0, description: 'Payment upon site delivery & weighbridge' },
+    { code: 'NET15', name: 'Net 15 Days', creditDays: 15, description: '15 days credit from verified GRN date' },
+    { code: 'NET30', name: 'Net 30 Days', creditDays: 30, description: '30 days credit from verified GRN date' },
+  ];
+  for (const pt of defaultTerms) {
+    await prisma.paymentTerm.upsert({
+      where: { companyId_code: { companyId: c1.id, code: pt.code } },
+      update: pt,
+      create: { companyId: c1.id, ...pt },
+    });
+  }
+
   const unitMt = await prisma.materialUnit.upsert({
     where: { companyId_code: { companyId: c1.id, code: 'MT' } },
     update: {},
@@ -398,6 +412,43 @@ async function main() {
       address: 'Lonavala Crusher Belt, Pune',
       state: 'Maharashtra',
       creditDays: 15,
+      paymentTerms: 'Net 15 Days',
+    },
+  });
+  await prisma.vendor.upsert({
+    where: { companyId_code: { companyId: c1.id, code: 'TRN-V01' } },
+    update: {},
+    create: {
+      companyId: c1.id,
+      code: 'TRN-V01',
+      name: 'Shivam Bulk Carriers (Transporter)',
+      vendorType: 'TRANSPORTER',
+      taxMode: 'RCM',
+      tdsPercent: 1,
+      gstin: '27AABCS1120E1Z3',
+      phone: '+91 98900 33221',
+      address: 'Nigdi Transport Nagar, Pune',
+      state: 'Maharashtra',
+      creditDays: 30,
+      paymentTerms: 'Net 30 Days',
+    },
+  });
+  await prisma.vendor.upsert({
+    where: { companyId_code: { companyId: c1.id, code: 'FOR-V01' } },
+    update: {},
+    create: {
+      companyId: c1.id,
+      code: 'FOR-V01',
+      name: 'UltraCore FOR Supplies',
+      vendorType: 'FOR',
+      taxMode: 'GST',
+      tdsPercent: 0.1,
+      gstin: '27AABCU5521H1Z9',
+      phone: '+91 98201 44110',
+      address: 'Chakan MIDC, Pune',
+      state: 'Maharashtra',
+      creditDays: 30,
+      paymentTerms: 'Net 30 Days',
     },
   });
 

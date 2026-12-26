@@ -13,7 +13,7 @@ const router = Router();
 router.use(authenticate, requireCompanyContext);
 
 const createPoSchema = z.object({
-  procurementMode: z.enum(['DIRECT_CRUSHER', 'TRANSPORTER_SOURCED', 'OTHER_SUPPLIER']),
+  procurementMode: z.enum(['DIRECT_CRUSHER', 'TRANSPORTER_SOURCED', 'FOR', 'OTHER_SUPPLIER']),
   vendorId: z.string().min(1),
   transporterId: z.string().optional().nullable(),
   linkedSalesOrderId: z.string().optional().nullable(),
@@ -44,7 +44,7 @@ router.get('/', requirePermission('po:read'), async (req, res, next) => {
   try {
     const { page, limit, skip, search, fromDate, toDate } = parsePagination(req);
     const procurementMode = typeof req.query.procurementMode === 'string' && req.query.procurementMode !== 'ALL'
-      ? (req.query.procurementMode as 'DIRECT_CRUSHER' | 'TRANSPORTER_SOURCED' | 'OTHER_SUPPLIER')
+      ? (req.query.procurementMode as 'DIRECT_CRUSHER' | 'TRANSPORTER_SOURCED' | 'FOR' | 'OTHER_SUPPLIER')
       : undefined;
     const approvalStatus = typeof req.query.approvalStatus === 'string' && req.query.approvalStatus !== 'ALL'
       ? (req.query.approvalStatus as 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'CANCELLED')

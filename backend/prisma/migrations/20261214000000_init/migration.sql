@@ -2,7 +2,7 @@
 CREATE TYPE "ApprovalStatus" AS ENUM ('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'CANCELLED');
 
 -- CreateEnum
-CREATE TYPE "ProcurementMode" AS ENUM ('DIRECT_CRUSHER', 'TRANSPORTER_SOURCED', 'OTHER_SUPPLIER');
+CREATE TYPE "ProcurementMode" AS ENUM ('DIRECT_CRUSHER', 'TRANSPORTER_SOURCED', 'FOR', 'OTHER_SUPPLIER');
 
 -- CreateEnum
 CREATE TYPE "OrderStatus" AS ENUM ('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'PLANNING_PENDING', 'IN_PROGRESS', 'PARTIAL', 'PARTIALLY_DISPATCHED', 'DISPATCHED', 'PARTIALLY_DELIVERED', 'COMPLETED', 'SUPERSEDED', 'CANCELLED');
@@ -17,7 +17,7 @@ CREATE TYPE "GRNType" AS ENUM ('MATERIAL', 'SERVICE');
 CREATE TYPE "GRNVerificationStatus" AS ENUM ('UNVERIFIED', 'VERIFIED', 'DISPUTED');
 
 -- CreateEnum
-CREATE TYPE "VendorType" AS ENUM ('CRUSHER', 'SUPPLIER', 'TRANSPORTER', 'SERVICE_PROVIDER', 'OTHER');
+CREATE TYPE "VendorType" AS ENUM ('CRUSHER', 'TRANSPORTER', 'FOR', 'SUPPLIER', 'SERVICE_PROVIDER', 'OTHER');
 
 -- CreateEnum
 CREATE TYPE "PartyType" AS ENUM ('CLIENT', 'VENDOR', 'TRANSPORTER');
@@ -250,6 +250,20 @@ CREATE TABLE "Attachment" (
 );
 
 -- CreateTable
+CREATE TABLE "PaymentTerm" (
+    "id" TEXT NOT NULL,
+    "companyId" TEXT NOT NULL,
+    "code" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "creditDays" INTEGER NOT NULL DEFAULT 0,
+    "description" TEXT,
+    "isActive" BOOLEAN NOT NULL DEFAULT true,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "PaymentTerm_pkey" PRIMARY KEY ("id")
+);
+
+-- CreateTable
 CREATE TABLE "MaterialUnit" (
     "id" TEXT NOT NULL,
     "companyId" TEXT NOT NULL,
@@ -278,6 +292,8 @@ CREATE TABLE "Material" (
     "tolerancePercent" DECIMAL(5,2) NOT NULL DEFAULT 2,
     "minStock" DECIMAL(14,3) NOT NULL DEFAULT 0,
     "currentStock" DECIMAL(14,3) NOT NULL DEFAULT 0,
+    "attachmentName" TEXT,
+    "attachmentUrl" TEXT,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -306,6 +322,11 @@ CREATE TABLE "Vendor" (
     "openingBalance" DECIMAL(14,2) NOT NULL DEFAULT 0,
     "bankDetails" JSONB,
     "paymentTerms" TEXT,
+    "taxMode" TEXT DEFAULT 'GST',
+    "tdsPercent" DECIMAL(5,2) NOT NULL DEFAULT 0,
+    "alternateContacts" JSONB,
+    "attachmentName" TEXT,
+    "attachmentUrl" TEXT,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -332,6 +353,10 @@ CREATE TABLE "Client" (
     "creditDays" INTEGER NOT NULL DEFAULT 30,
     "openingBalance" DECIMAL(14,2) NOT NULL DEFAULT 0,
     "paymentTerms" TEXT,
+    "alternateContacts" JSONB,
+    "deliveryAddresses" JSONB,
+    "attachmentName" TEXT,
+    "attachmentUrl" TEXT,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
@@ -898,6 +923,12 @@ CREATE INDEX "Notification_companyId_isRead_idx" ON "Notification"("companyId", 
 CREATE INDEX "Attachment_companyId_entityType_entityId_idx" ON "Attachment"("companyId", "entityType", "entityId");
 
 -- CreateIndex
+CREATE INDEX "PaymentTerm_companyId_idx" ON "PaymentTerm"("companyId");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "PaymentTerm_companyId_code_key" ON "PaymentTerm"("companyId", "code");
+
+-- CreateIndex
 CREATE INDEX "MaterialUnit_companyId_idx" ON "MaterialUnit"("companyId");
 
 -- CreateIndex
@@ -1040,6 +1071,9 @@ ALTER TABLE "Notification" ADD CONSTRAINT "Notification_companyId_fkey" FOREIGN 
 
 -- AddForeignKey
 ALTER TABLE "Attachment" ADD CONSTRAINT "Attachment_companyId_fkey" FOREIGN KEY ("companyId") REFERENCES "Company"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE "PaymentTerm" ADD CONSTRAINT "PaymentTerm_companyId_fkey" FOREIGN KEY ("companyId") REFERENCES "Company"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "MaterialUnit" ADD CONSTRAINT "MaterialUnit_companyId_fkey" FOREIGN KEY ("companyId") REFERENCES "Company"("id") ON DELETE CASCADE ON UPDATE CASCADE;

@@ -321,6 +321,7 @@ export function PurchaseOrdersPage() {
           <option value="ALL">All Procurement Modes</option>
           <option value="DIRECT_CRUSHER">Direct Crusher Purchase</option>
           <option value="TRANSPORTER_SOURCED">Transporter-Sourced Purchase</option>
+          <option value="FOR">FOR (Freight on Road)</option>
           <option value="OTHER_SUPPLIER">Other Supplier Purchase</option>
         </select>
 
@@ -371,12 +372,15 @@ export function PurchaseOrdersPage() {
               <label className="font-semibold text-slate-700">Procurement Mode *</label>
               <select
                 value={procurementMode}
-                onChange={(e) => setProcurementMode(e.target.value)}
+                onChange={(e) => {
+                  setProcurementMode(e.target.value);
+                  setVendorId('');
+                }}
                 className="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
               >
-                <option value="DIRECT_CRUSHER">Model A: Direct Crusher</option>
-                <option value="TRANSPORTER_SOURCED">Model B: Transporter-Sourced</option>
-                <option value="OTHER_SUPPLIER">Other Supplier</option>
+                <option value="DIRECT_CRUSHER">Crusher (Direct Crusher Purchase)</option>
+                <option value="TRANSPORTER_SOURCED">Transporter (Transporter-Sourced)</option>
+                <option value="FOR">FOR (Freight on Road Supplier)</option>
               </select>
             </div>
             <div>
@@ -393,7 +397,9 @@ export function PurchaseOrdersPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="font-semibold text-slate-600">Crusher / Vendor *</label>
+              <label className="font-semibold text-slate-600">
+                {procurementMode === 'DIRECT_CRUSHER' ? 'Crusher' : procurementMode === 'TRANSPORTER_SOURCED' ? 'Transporter' : 'FOR Supplier'} *
+              </label>
               <select
                 required
                 value={vendorId}
@@ -401,11 +407,24 @@ export function PurchaseOrdersPage() {
                   const v = vendors.find((x) => x.id === e.target.value);
                   setVendorId(e.target.value);
                   setVendorAddress(v?.address || '');
+                  if (v?.paymentTerms) setPaymentTerms(v.paymentTerms);
                 }}
                 className="mt-1 w-full border border-slate-300 rounded-lg px-3 py-2"
               >
-                <option value="">Select Vendor</option>
-                {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                <option value="">
+                  Select {procurementMode === 'DIRECT_CRUSHER' ? 'Crusher' : procurementMode === 'TRANSPORTER_SOURCED' ? 'Transporter' : 'FOR'}
+                </option>
+                {vendors
+                  .filter((v) =>
+                    procurementMode === 'DIRECT_CRUSHER'
+                      ? v.vendorType === 'CRUSHER'
+                      : procurementMode === 'TRANSPORTER_SOURCED'
+                      ? v.vendorType === 'TRANSPORTER'
+                      : v.vendorType === 'FOR'
+                  )
+                  .map((v) => (
+                    <option key={v.id} value={v.id}>{v.name} ({v.vendorType})</option>
+                  ))}
               </select>
             </div>
             <div>

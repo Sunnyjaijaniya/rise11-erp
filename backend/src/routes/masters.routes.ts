@@ -2,11 +2,73 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../config/prisma';
 import { authenticate, requireCompanyContext, requirePermission } from '../middleware/auth';
+import { upload } from '../middleware/upload';
 import { writeAuditLog } from '../utils/audit';
 import { paginatedResponse, parsePagination } from '../utils/pagination';
 
 const router = Router();
 router.use(authenticate, requireCompanyContext);
+
+// Master Attachment Upload
+router.post('/upload', requirePermission('masters:write'), upload.single('file'), (req, res) => {
+  if (!req.file) {
+    res.status(400).json({ error: 'File is required' });
+    return;
+  }
+  const url = `/uploads/${req.ctx!.companyId}/${req.file.filename}`;
+  res.status(201).json({ data: { originalName: req.file.originalname, url } });
+});
+
+// Payment Terms Master
+router.get('/payment-terms', requirePermission('masters:read'), async (req, res, next) => {
+  try {
+    const terms = await prisma.paymentTerm.findMany({
+      where: { companyId: req.ctx!.companyId },
+      orderBy: { creditDays: 'asc' },
+    });
+    res.json({ data: terms, meta: { total: terms.length, page: 1, limit: 100, totalPages: 1 } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/payment-terms', requirePermission('masters:write'), async (req, res, next) => {
+  try {
+    const schema = z.object({
+      code: z.string().min(1).max(24),
+      name: z.string().min(2),
+      creditDays: z.number().int().nonnegative().default(0),
+      description: z.string().optional(),
+      isActive: z.boolean().default(true),
+    });
+    const body = schema.parse(req.body);
+    const term = await prisma.paymentTerm.create({
+      data: {
+        companyId: req.ctx!.companyId,
+        code: body.code.toUpperCase(),
+        name: body.name,
+        creditDays: body.creditDays,
+        description: body.description,
+        isActive: body.isActive,
+      },
+    });
+    res.status(201).json({ data: term });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/payment-terms/:id', requirePermission('masters:write'), async (req, res, next) => {
+  try {
+    const existing = await prisma.paymentTerm.findFirstOrThrow({
+      where: { id: req.params.id, companyId: req.ctx!.companyId },
+    });
+    const updated = await prisma.paymentTerm.update({ where: { id: existing.id }, data: req.body });
+    res.json({ data: updated });
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Material Units
 router.get('/units', requirePermission('masters:read'), async (req, res, next) => {
@@ -99,6 +161,8 @@ router.post('/materials', requirePermission('masters:write'), async (req, res, n
       tolerancePercent: z.number().min(0).max(50).default(2),
       minStock: z.number().nonnegative().default(0),
       currentStock: z.number().nonnegative().default(0),
+      attachmentName: z.string().optional().nullable(),
+      attachmentUrl: z.string().optional().nullable(),
     });
     const body = schema.parse(req.body);
 
@@ -117,6 +181,8 @@ router.post('/materials', requirePermission('masters:write'), async (req, res, n
           tolerancePercent: body.tolerancePercent,
           minStock: body.minStock,
           currentStock: body.currentStock,
+          attachmentName: body.attachmentName || null,
+          attachmentUrl: body.attachmentUrl || null,
         },
         include: { unit: true },
       });
@@ -153,6 +219,9 @@ router.patch('/materials/:id', requirePermission('masters:write'), async (req, r
       defaultSaleRate: z.number().nonnegative().optional(),
       gstPercent: z.number().min(0).max(28).optional(),
       minStock: z.number().nonnegative().optional(),
+      tolerancePercent: z.number().min(0).max(50).optional(),
+      attachmentName: z.string().optional().nullable(),
+      attachmentUrl: z.string().optional().nullable(),
       isActive: z.boolean().optional(),
     });
     const body = schema.parse(req.body);
@@ -262,15 +331,24 @@ router.post('/vendors', requirePermission('masters:write'), async (req, res, nex
     const schema = z.object({
       code: z.string().min(2),
       name: z.string().min(2),
-      vendorType: z.enum(['CRUSHER', 'SUPPLIER', 'SERVICE_PROVIDER']).default('CRUSHER'),
-      gstin: z.string().optional(),
-      pan: z.string().optional(),
-      phone: z.string().optional(),
-      email: z.string().email().optional().or(z.literal('')),
-      address: z.string().optional(),
-      state: z.string().optional(),
+      vendorType: z.enum(['CRUSHER', 'TRANSPORTER', 'FOR', 'SUPPLIER', 'SERVICE_PROVIDER', 'OTHER']).default('CRUSHER'),
+      contactPerson: z.string().optional().nullable(),
+      gstin: z.string().optional().nullable(),
+      pan: z.string().optional().nullable(),
+      phone: z.string().optional().nullable(),
+      email: z.string().email().optional().or(z.literal('')).nullable(),
+      address: z.string().optional().nullable(),
+      city: z.string().optional().nullable(),
+      state: z.string().optional().nullable(),
       creditDays: z.number().int().nonnegative().default(30),
       openingBalance: z.number().default(0),
+      paymentTerms: z.string().optional().nullable(),
+      taxMode: z.enum(['RCM', 'GST']).default('GST'),
+      tdsPercent: z.number().min(0).max(20).default(0),
+      alternateContacts: z.any().optional(),
+      attachmentName: z.string().optional().nullable(),
+      attachmentUrl: z.string().optional().nullable(),
+      isActive: z.boolean().default(true),
     });
     const body = schema.parse(req.body);
     const vendor = await prisma.vendor.create({
@@ -319,16 +397,24 @@ router.post('/clients', requirePermission('masters:write'), async (req, res, nex
     const schema = z.object({
       code: z.string().min(2),
       name: z.string().min(2),
-      gstin: z.string().optional(),
-      pan: z.string().optional(),
-      phone: z.string().optional(),
-      email: z.string().email().optional().or(z.literal('')),
-      billingAddress: z.string().optional(),
-      shippingAddress: z.string().optional(),
-      state: z.string().optional(),
+      contactPerson: z.string().optional().nullable(),
+      gstin: z.string().optional().nullable(),
+      pan: z.string().optional().nullable(),
+      phone: z.string().optional().nullable(),
+      email: z.string().email().optional().or(z.literal('')).nullable(),
+      billingAddress: z.string().optional().nullable(),
+      shippingAddress: z.string().optional().nullable(),
+      city: z.string().optional().nullable(),
+      state: z.string().optional().nullable(),
       creditLimit: z.number().nonnegative().default(0),
       creditDays: z.number().int().nonnegative().default(30),
       openingBalance: z.number().default(0),
+      paymentTerms: z.string().optional().nullable(),
+      alternateContacts: z.any().optional(),
+      deliveryAddresses: z.any().optional(),
+      attachmentName: z.string().optional().nullable(),
+      attachmentUrl: z.string().optional().nullable(),
+      isActive: z.boolean().default(true),
     });
     const body = schema.parse(req.body);
     const client = await prisma.client.create({

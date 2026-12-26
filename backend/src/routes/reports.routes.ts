@@ -183,6 +183,7 @@ router.get('/profitability', requirePermission('reports:read'), async (req, res,
     const summary = {
       DIRECT_CRUSHER: { count: 0, materialCost: 0, freightCost: 0, deductions: 0, netPayable: 0, billedToClient: 0, margin: 0 },
       TRANSPORTER_SOURCED: { count: 0, materialCost: 0, freightCost: 0, deductions: 0, netPayable: 0, billedToClient: 0, margin: 0 },
+      FOR: { count: 0, materialCost: 0, freightCost: 0, deductions: 0, netPayable: 0, billedToClient: 0, margin: 0 },
       OTHER_SUPPLIER: { count: 0, materialCost: 0, freightCost: 0, deductions: 0, netPayable: 0, billedToClient: 0, margin: 0 },
     };
 
