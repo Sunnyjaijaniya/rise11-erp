@@ -1,11 +1,11 @@
-﻿-- CreateEnum
+-- CreateEnum
 CREATE TYPE "ApprovalStatus" AS ENUM ('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'CANCELLED');
 
 -- CreateEnum
 CREATE TYPE "ProcurementMode" AS ENUM ('DIRECT_CRUSHER', 'TRANSPORTER_SOURCED', 'OTHER_SUPPLIER');
 
 -- CreateEnum
-CREATE TYPE "OrderStatus" AS ENUM ('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'PLANNING_PENDING', 'IN_PROGRESS', 'PARTIAL', 'PARTIALLY_DISPATCHED', 'DISPATCHED', 'PARTIALLY_DELIVERED', 'COMPLETED', 'CANCELLED');
+CREATE TYPE "OrderStatus" AS ENUM ('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'PLANNING_PENDING', 'IN_PROGRESS', 'PARTIAL', 'PARTIALLY_DISPATCHED', 'DISPATCHED', 'PARTIALLY_DELIVERED', 'COMPLETED', 'SUPERSEDED', 'CANCELLED');
 
 -- CreateEnum
 CREATE TYPE "DispatchStatus" AS ENUM ('PENDING', 'PLANNED', 'ASSIGNED', 'AT_CRUSHER', 'LOADING', 'LOADED', 'IN_TRANSIT', 'REACHED_DESTINATION', 'DELIVERED', 'COMPLETED', 'CANCELLED');
@@ -275,6 +275,7 @@ CREATE TABLE "Material" (
     "defaultPurchaseRate" DECIMAL(14,2) NOT NULL DEFAULT 0,
     "defaultSaleRate" DECIMAL(14,2) NOT NULL DEFAULT 0,
     "gstPercent" DECIMAL(5,2) NOT NULL DEFAULT 5,
+    "tolerancePercent" DECIMAL(5,2) NOT NULL DEFAULT 2,
     "minStock" DECIMAL(14,3) NOT NULL DEFAULT 0,
     "currentStock" DECIMAL(14,3) NOT NULL DEFAULT 0,
     "isActive" BOOLEAN NOT NULL DEFAULT true,
@@ -395,8 +396,12 @@ CREATE TABLE "PurchaseOrder" (
     "linkedSalesOrderId" TEXT,
     "orderDate" TIMESTAMP(3) NOT NULL,
     "expectedDate" TIMESTAMP(3),
+    "vendorAddress" TEXT,
     "deliveryLocation" TEXT,
     "paymentTerms" TEXT,
+    "billingTerms" TEXT,
+    "isInactive" BOOLEAN NOT NULL DEFAULT false,
+    "supersededByDocNo" TEXT,
     "status" "OrderStatus" NOT NULL DEFAULT 'DRAFT',
     "approvalStatus" "ApprovalStatus" NOT NULL DEFAULT 'DRAFT',
     "subtotal" DECIMAL(14,2) NOT NULL DEFAULT 0,
@@ -443,8 +448,13 @@ CREATE TABLE "SalesOrder" (
     "siteAddress" TEXT NOT NULL,
     "orderDate" TIMESTAMP(3) NOT NULL,
     "deliveryDate" TIMESTAMP(3),
+    "expiryDate" TIMESTAMP(3),
+    "salesPerson" TEXT,
+    "isInactive" BOOLEAN NOT NULL DEFAULT false,
+    "supersededByDocNo" TEXT,
     "deliverySchedule" TEXT,
     "paymentTerms" TEXT,
+    "billingTerms" TEXT,
     "status" "OrderStatus" NOT NULL DEFAULT 'DRAFT',
     "approvalStatus" "ApprovalStatus" NOT NULL DEFAULT 'DRAFT',
     "subtotal" DECIMAL(14,2) NOT NULL DEFAULT 0,
@@ -521,9 +531,12 @@ CREATE TABLE "VehicleDispatch" (
     "financialYearId" TEXT NOT NULL,
     "logisticsPlanId" TEXT NOT NULL,
     "transporterId" TEXT,
-    "vehicleId" TEXT NOT NULL,
+    "vehicleId" TEXT,
+    "vehicleNo" TEXT NOT NULL DEFAULT '',
+    "vehicleType" TEXT,
     "driverName" TEXT NOT NULL,
     "driverPhone" TEXT,
+    "trackingHistory" JSONB,
     "lrNumber" TEXT,
     "ewayBillNo" TEXT,
     "dispatchDate" TIMESTAMP(3) NOT NULL,
@@ -537,7 +550,10 @@ CREATE TABLE "VehicleDispatch" (
     "freightAmount" DECIMAL(14,2) NOT NULL DEFAULT 0,
     "status" "DispatchStatus" NOT NULL DEFAULT 'PLANNED',
     "approvalStatus" "ApprovalStatus" NOT NULL DEFAULT 'APPROVED',
+    "cycleCompleted" BOOLEAN NOT NULL DEFAULT false,
     "weighbridgeSlipId" TEXT,
+    "loadingDocId" TEXT,
+    "deliveryDocId" TEXT,
     "remarks" TEXT,
     "createdById" TEXT NOT NULL,
     "updatedById" TEXT,
@@ -581,6 +597,12 @@ CREATE TABLE "GRN" (
     "deductionAmount" DECIMAL(14,2) NOT NULL DEFAULT 0,
     "deductionReason" TEXT,
     "netPayableAmount" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "paidAmount" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "isPaymentHeld" BOOLEAN NOT NULL DEFAULT false,
+    "heldAmount" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "holdReason" TEXT,
+    "billChecked" BOOLEAN NOT NULL DEFAULT false,
+    "crusherName" TEXT,
     "clientBillAmount" DECIMAL(14,2) NOT NULL DEFAULT 0,
     "approvalStatus" "ApprovalStatus" NOT NULL DEFAULT 'PENDING_APPROVAL',
     "verifiedById" TEXT,
@@ -750,6 +772,8 @@ CREATE TABLE "Payment" (
     "tdsAmount" DECIMAL(14,2) NOT NULL DEFAULT 0,
     "netAmount" DECIMAL(14,2) NOT NULL,
     "isAdvance" BOOLEAN NOT NULL DEFAULT false,
+    "isFifo" BOOLEAN NOT NULL DEFAULT false,
+    "fifoAllocations" JSONB,
     "referenceNo" TEXT,
     "bankName" TEXT,
     "remarks" TEXT,
@@ -1129,7 +1153,7 @@ ALTER TABLE "VehicleDispatch" ADD CONSTRAINT "VehicleDispatch_logisticsPlanId_fk
 ALTER TABLE "VehicleDispatch" ADD CONSTRAINT "VehicleDispatch_transporterId_fkey" FOREIGN KEY ("transporterId") REFERENCES "Transporter"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "VehicleDispatch" ADD CONSTRAINT "VehicleDispatch_vehicleId_fkey" FOREIGN KEY ("vehicleId") REFERENCES "Vehicle"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "VehicleDispatch" ADD CONSTRAINT "VehicleDispatch_vehicleId_fkey" FOREIGN KEY ("vehicleId") REFERENCES "Vehicle"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE "GRN" ADD CONSTRAINT "GRN_companyId_fkey" FOREIGN KEY ("companyId") REFERENCES "Company"("id") ON DELETE CASCADE ON UPDATE CASCADE;

@@ -420,4 +420,48 @@ router.post(
   }
 );
 
+router.post('/dispatches/:id/upload-doc', requirePermission('logistics:write'), async (req, res, next) => {
+  try {
+    const existing = await prisma.vehicleDispatch.findFirstOrThrow({
+      where: { id: req.params.id, companyId: req.ctx!.companyId },
+    });
+    const docType = req.body?.docType || 'LOADING_DOC';
+    const fileName = req.body?.fileName || 'document.pdf';
+    const att = await prisma.attachment.create({
+      data: {
+        companyId: req.ctx!.companyId,
+        entityType: 'VehicleDispatch',
+        entityId: existing.id,
+        fileName,
+        originalName: fileName,
+        mimeType: 'application/pdf',
+        sizeBytes: 0,
+        storagePath: `uploads/${req.ctx!.companyId}/${fileName}`,
+        uploadedById: req.user!.id,
+      },
+    });
+
+    const history = Array.isArray(existing.trackingHistory) ? [...(existing.trackingHistory as any[])] : [];
+    const patch: any = {};
+    if (docType === 'LOADING_DOC') {
+      patch.loadingDocId = att.id;
+      if (['PLANNED', 'PENDING', 'ASSIGNED'].includes(existing.status)) patch.status = 'IN_TRANSIT';
+      history.push({ status: patch.status || existing.status, at: new Date().toISOString(), note: `Loading Doc uploaded (${fileName})` });
+    } else if (docType === 'DELIVERY_DOC') {
+      patch.deliveryDocId = att.id;
+      patch.status = 'DELIVERED';
+      patch.cycleCompleted = true;
+      history.push({ status: 'DELIVERED', at: new Date().toISOString(), note: `Buyer Receiving Doc uploaded (${fileName})` });
+    } else {
+      patch.weighbridgeSlipId = att.id;
+    }
+    patch.trackingHistory = history;
+
+    const updated = await prisma.vehicleDispatch.update({ where: { id: existing.id }, data: patch });
+    res.status(201).json({ data: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
 export default router;

@@ -6,6 +6,7 @@ import { writeAuditLog } from '../utils/audit';
 import { generateDocNumber } from '../utils/docNumber';
 import { paginatedResponse, parsePagination } from '../utils/pagination';
 import { sendExcelWorkbook } from '../utils/excelExport';
+import { sendPartyLedgerPdf, sendPaymentAdvicePdf } from '../utils/pdfExport';
 
 const router = Router();
 router.use(authenticate, requireCompanyContext);
@@ -41,6 +42,176 @@ router.get('/invoices', requirePermission('accounting:read'), async (req, res, n
     ]);
 
     res.json(paginatedResponse(rows, total, page, limit));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Party Ledger PDF (PostgreSQL)
+router.get('/ledger/pdf', requirePermission('accounting:read'), async (req, res, next) => {
+  try {
+    const companyId = req.ctx!.companyId;
+    const partyType = typeof req.query.partyType === 'string' && req.query.partyType !== 'ALL'
+      ? (req.query.partyType as 'CLIENT' | 'VENDOR' | 'TRANSPORTER')
+      : undefined;
+    const partyId = typeof req.query.partyId === 'string' && req.query.partyId !== 'ALL'
+      ? req.query.partyId
+      : undefined;
+
+    const [company, entries] = await Promise.all([
+      prisma.company.findUniqueOrThrow({ where: { id: companyId } }),
+      prisma.ledgerEntry.findMany({
+        where: { companyId, ...(partyType ? { partyType } : {}), ...(partyId ? { partyId } : {}) },
+        orderBy: { entryDate: 'asc' },
+      }),
+    ]);
+
+    const totalDebit = entries.filter((e) => e.direction === 'DEBIT').reduce((s, e) => s + Number(e.amount), 0);
+    const totalCredit = entries.filter((e) => e.direction === 'CREDIT').reduce((s, e) => s + Number(e.amount), 0);
+    const closingBalance = partyType === 'CLIENT' ? totalDebit - totalCredit : totalCredit - totalDebit;
+
+    sendPartyLedgerPdf(res, {
+      company,
+      partyName: partyId || 'All Parties',
+      partyType: partyType || 'ALL',
+      totalDebit,
+      totalCredit,
+      closingBalance,
+      entries,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// FIFO Vendor / Transporter Payment Settlement (PostgreSQL Transaction)
+router.post('/payments/fifo', requirePermission('accounting:write'), async (req, res, next) => {
+  try {
+    const schema = z.object({
+      partyType: z.enum(['VENDOR', 'TRANSPORTER']),
+      partyId: z.string().min(1),
+      paymentMode: z.enum(['NEFT', 'RTGS', 'IMPS', 'UPI', 'CHEQUE', 'CASH', 'BANK_TRANSFER']).default('NEFT'),
+      paymentDate: z.string(),
+      amount: z.number().positive(),
+      tdsAmount: z.number().nonnegative().default(0),
+      referenceNo: z.string().optional(),
+      remarks: z.string().optional(),
+    });
+    const body = schema.parse(req.body);
+
+    const created = await prisma.$transaction(async (tx) => {
+      let remaining = body.amount;
+      const eligibleGrns = await tx.gRN.findMany({
+        where: {
+          companyId: req.ctx!.companyId,
+          verificationStatus: 'VERIFIED',
+          isPaymentHeld: false,
+          ...(body.partyType === 'VENDOR' ? { vendorId: body.partyId } : { transporterId: body.partyId }),
+        },
+        orderBy: { grnDate: 'asc' },
+      });
+
+      const fifoAllocations: { grnId: string; docNumber: string; date: Date; settledAmount: number }[] = [];
+      for (const g of eligibleGrns) {
+        if (remaining <= 0) break;
+        const due = Number(g.netPayableAmount) - Number(g.paidAmount);
+        if (due <= 0) continue;
+        const settle = Math.min(remaining, due);
+        await tx.gRN.update({
+          where: { id: g.id },
+          data: { paidAmount: Number(g.paidAmount) + settle },
+        });
+        remaining -= settle;
+        fifoAllocations.push({ grnId: g.id, docNumber: g.docNumber, date: g.grnDate, settledAmount: settle });
+      }
+
+      const docNumber = await generateDocNumber(tx, req.ctx!.companyId, req.ctx!.financialYearId, 'PAY');
+      const pDate = new Date(`${body.paymentDate}T00:00:00+05:30`);
+      const payment = await tx.payment.create({
+        data: {
+          docNumber,
+          companyId: req.ctx!.companyId,
+          branchId: req.ctx!.branchId,
+          financialYearId: req.ctx!.financialYearId,
+          paymentType: 'PAYMENT',
+          partyType: body.partyType,
+          partyId: body.partyId,
+          paymentMode: body.paymentMode,
+          paymentDate: pDate,
+          amount: body.amount,
+          tdsAmount: body.tdsAmount,
+          netAmount: Number((body.amount - body.tdsAmount).toFixed(2)),
+          isFifo: true,
+          fifoAllocations,
+          referenceNo: body.referenceNo,
+          remarks: body.remarks,
+          createdById: req.user!.id,
+          approvedById: req.user!.id,
+          approvedAt: new Date(),
+        },
+      });
+
+      await tx.ledgerEntry.create({
+        data: {
+          companyId: req.ctx!.companyId,
+          branchId: req.ctx!.branchId,
+          financialYearId: req.ctx!.financialYearId,
+          partyType: body.partyType,
+          partyId: body.partyId,
+          referenceType: 'PAYMENT',
+          referenceId: payment.id,
+          referenceDocNo: docNumber,
+          direction: 'DEBIT',
+          amount: body.amount,
+          description: `FIFO Payment (${fifoAllocations.length} GRNs settled)`,
+          entryDate: pDate,
+          createdById: req.user!.id,
+        },
+      });
+
+      return payment;
+    });
+
+    res.status(201).json({ data: created });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Hold / Release GRN Payment (Restricted Permission)
+router.post('/grns/:id/hold', requirePermission('accounting:approve'), async (req, res, next) => {
+  try {
+    const schema = z.object({
+      hold: z.boolean(),
+      heldAmount: z.number().nonnegative().optional(),
+      reason: z.string().optional(),
+    });
+    const body = schema.parse(req.body);
+    const existing = await prisma.gRN.findFirstOrThrow({
+      where: { id: req.params.id, companyId: req.ctx!.companyId },
+    });
+    const updated = await prisma.gRN.update({
+      where: { id: existing.id },
+      data: {
+        isPaymentHeld: body.hold,
+        heldAmount: body.hold ? (body.heldAmount ?? existing.netPayableAmount) : 0,
+        holdReason: body.hold ? (body.reason || 'Payment held by authorized user') : null,
+      },
+    });
+    res.json({ data: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Payment Advice PDF
+router.get('/payments/:id/advice.pdf', requirePermission('accounting:read'), async (req, res, next) => {
+  try {
+    const payment = await prisma.payment.findFirstOrThrow({
+      where: { id: req.params.id, companyId: req.ctx!.companyId },
+      include: { company: true },
+    });
+    sendPaymentAdvicePdf(res, payment);
   } catch (err) {
     next(err);
   }
@@ -351,6 +522,176 @@ router.get('/ledger', requirePermission('accounting:read'), async (req, res, nex
   }
 });
 
+// Party Ledger PDF (PostgreSQL)
+router.get('/ledger/pdf', requirePermission('accounting:read'), async (req, res, next) => {
+  try {
+    const companyId = req.ctx!.companyId;
+    const partyType = typeof req.query.partyType === 'string' && req.query.partyType !== 'ALL'
+      ? (req.query.partyType as 'CLIENT' | 'VENDOR' | 'TRANSPORTER')
+      : undefined;
+    const partyId = typeof req.query.partyId === 'string' && req.query.partyId !== 'ALL'
+      ? req.query.partyId
+      : undefined;
+
+    const [company, entries] = await Promise.all([
+      prisma.company.findUniqueOrThrow({ where: { id: companyId } }),
+      prisma.ledgerEntry.findMany({
+        where: { companyId, ...(partyType ? { partyType } : {}), ...(partyId ? { partyId } : {}) },
+        orderBy: { entryDate: 'asc' },
+      }),
+    ]);
+
+    const totalDebit = entries.filter((e) => e.direction === 'DEBIT').reduce((s, e) => s + Number(e.amount), 0);
+    const totalCredit = entries.filter((e) => e.direction === 'CREDIT').reduce((s, e) => s + Number(e.amount), 0);
+    const closingBalance = partyType === 'CLIENT' ? totalDebit - totalCredit : totalCredit - totalDebit;
+
+    sendPartyLedgerPdf(res, {
+      company,
+      partyName: partyId || 'All Parties',
+      partyType: partyType || 'ALL',
+      totalDebit,
+      totalCredit,
+      closingBalance,
+      entries,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// FIFO Vendor / Transporter Payment Settlement (PostgreSQL Transaction)
+router.post('/payments/fifo', requirePermission('accounting:write'), async (req, res, next) => {
+  try {
+    const schema = z.object({
+      partyType: z.enum(['VENDOR', 'TRANSPORTER']),
+      partyId: z.string().min(1),
+      paymentMode: z.enum(['NEFT', 'RTGS', 'IMPS', 'UPI', 'CHEQUE', 'CASH', 'BANK_TRANSFER']).default('NEFT'),
+      paymentDate: z.string(),
+      amount: z.number().positive(),
+      tdsAmount: z.number().nonnegative().default(0),
+      referenceNo: z.string().optional(),
+      remarks: z.string().optional(),
+    });
+    const body = schema.parse(req.body);
+
+    const created = await prisma.$transaction(async (tx) => {
+      let remaining = body.amount;
+      const eligibleGrns = await tx.gRN.findMany({
+        where: {
+          companyId: req.ctx!.companyId,
+          verificationStatus: 'VERIFIED',
+          isPaymentHeld: false,
+          ...(body.partyType === 'VENDOR' ? { vendorId: body.partyId } : { transporterId: body.partyId }),
+        },
+        orderBy: { grnDate: 'asc' },
+      });
+
+      const fifoAllocations: { grnId: string; docNumber: string; date: Date; settledAmount: number }[] = [];
+      for (const g of eligibleGrns) {
+        if (remaining <= 0) break;
+        const due = Number(g.netPayableAmount) - Number(g.paidAmount);
+        if (due <= 0) continue;
+        const settle = Math.min(remaining, due);
+        await tx.gRN.update({
+          where: { id: g.id },
+          data: { paidAmount: Number(g.paidAmount) + settle },
+        });
+        remaining -= settle;
+        fifoAllocations.push({ grnId: g.id, docNumber: g.docNumber, date: g.grnDate, settledAmount: settle });
+      }
+
+      const docNumber = await generateDocNumber(tx, req.ctx!.companyId, req.ctx!.financialYearId, 'PAY');
+      const pDate = new Date(`${body.paymentDate}T00:00:00+05:30`);
+      const payment = await tx.payment.create({
+        data: {
+          docNumber,
+          companyId: req.ctx!.companyId,
+          branchId: req.ctx!.branchId,
+          financialYearId: req.ctx!.financialYearId,
+          paymentType: 'PAYMENT',
+          partyType: body.partyType,
+          partyId: body.partyId,
+          paymentMode: body.paymentMode,
+          paymentDate: pDate,
+          amount: body.amount,
+          tdsAmount: body.tdsAmount,
+          netAmount: Number((body.amount - body.tdsAmount).toFixed(2)),
+          isFifo: true,
+          fifoAllocations,
+          referenceNo: body.referenceNo,
+          remarks: body.remarks,
+          createdById: req.user!.id,
+          approvedById: req.user!.id,
+          approvedAt: new Date(),
+        },
+      });
+
+      await tx.ledgerEntry.create({
+        data: {
+          companyId: req.ctx!.companyId,
+          branchId: req.ctx!.branchId,
+          financialYearId: req.ctx!.financialYearId,
+          partyType: body.partyType,
+          partyId: body.partyId,
+          referenceType: 'PAYMENT',
+          referenceId: payment.id,
+          referenceDocNo: docNumber,
+          direction: 'DEBIT',
+          amount: body.amount,
+          description: `FIFO Payment (${fifoAllocations.length} GRNs settled)`,
+          entryDate: pDate,
+          createdById: req.user!.id,
+        },
+      });
+
+      return payment;
+    });
+
+    res.status(201).json({ data: created });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Hold / Release GRN Payment (Restricted Permission)
+router.post('/grns/:id/hold', requirePermission('accounting:approve'), async (req, res, next) => {
+  try {
+    const schema = z.object({
+      hold: z.boolean(),
+      heldAmount: z.number().nonnegative().optional(),
+      reason: z.string().optional(),
+    });
+    const body = schema.parse(req.body);
+    const existing = await prisma.gRN.findFirstOrThrow({
+      where: { id: req.params.id, companyId: req.ctx!.companyId },
+    });
+    const updated = await prisma.gRN.update({
+      where: { id: existing.id },
+      data: {
+        isPaymentHeld: body.hold,
+        heldAmount: body.hold ? (body.heldAmount ?? existing.netPayableAmount) : 0,
+        holdReason: body.hold ? (body.reason || 'Payment held by authorized user') : null,
+      },
+    });
+    res.json({ data: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Payment Advice PDF
+router.get('/payments/:id/advice.pdf', requirePermission('accounting:read'), async (req, res, next) => {
+  try {
+    const payment = await prisma.payment.findFirstOrThrow({
+      where: { id: req.params.id, companyId: req.ctx!.companyId },
+      include: { company: true },
+    });
+    sendPaymentAdvicePdf(res, payment);
+  } catch (err) {
+    next(err);
+  }
+});
+
 // Payments & Receipts
 router.get('/payments', requirePermission('accounting:read'), async (req, res, next) => {
   try {
@@ -392,6 +733,176 @@ router.get('/payments', requirePermission('accounting:read'), async (req, res, n
     ]);
 
     res.json(paginatedResponse(rows, total, page, limit));
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Party Ledger PDF (PostgreSQL)
+router.get('/ledger/pdf', requirePermission('accounting:read'), async (req, res, next) => {
+  try {
+    const companyId = req.ctx!.companyId;
+    const partyType = typeof req.query.partyType === 'string' && req.query.partyType !== 'ALL'
+      ? (req.query.partyType as 'CLIENT' | 'VENDOR' | 'TRANSPORTER')
+      : undefined;
+    const partyId = typeof req.query.partyId === 'string' && req.query.partyId !== 'ALL'
+      ? req.query.partyId
+      : undefined;
+
+    const [company, entries] = await Promise.all([
+      prisma.company.findUniqueOrThrow({ where: { id: companyId } }),
+      prisma.ledgerEntry.findMany({
+        where: { companyId, ...(partyType ? { partyType } : {}), ...(partyId ? { partyId } : {}) },
+        orderBy: { entryDate: 'asc' },
+      }),
+    ]);
+
+    const totalDebit = entries.filter((e) => e.direction === 'DEBIT').reduce((s, e) => s + Number(e.amount), 0);
+    const totalCredit = entries.filter((e) => e.direction === 'CREDIT').reduce((s, e) => s + Number(e.amount), 0);
+    const closingBalance = partyType === 'CLIENT' ? totalDebit - totalCredit : totalCredit - totalDebit;
+
+    sendPartyLedgerPdf(res, {
+      company,
+      partyName: partyId || 'All Parties',
+      partyType: partyType || 'ALL',
+      totalDebit,
+      totalCredit,
+      closingBalance,
+      entries,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// FIFO Vendor / Transporter Payment Settlement (PostgreSQL Transaction)
+router.post('/payments/fifo', requirePermission('accounting:write'), async (req, res, next) => {
+  try {
+    const schema = z.object({
+      partyType: z.enum(['VENDOR', 'TRANSPORTER']),
+      partyId: z.string().min(1),
+      paymentMode: z.enum(['NEFT', 'RTGS', 'IMPS', 'UPI', 'CHEQUE', 'CASH', 'BANK_TRANSFER']).default('NEFT'),
+      paymentDate: z.string(),
+      amount: z.number().positive(),
+      tdsAmount: z.number().nonnegative().default(0),
+      referenceNo: z.string().optional(),
+      remarks: z.string().optional(),
+    });
+    const body = schema.parse(req.body);
+
+    const created = await prisma.$transaction(async (tx) => {
+      let remaining = body.amount;
+      const eligibleGrns = await tx.gRN.findMany({
+        where: {
+          companyId: req.ctx!.companyId,
+          verificationStatus: 'VERIFIED',
+          isPaymentHeld: false,
+          ...(body.partyType === 'VENDOR' ? { vendorId: body.partyId } : { transporterId: body.partyId }),
+        },
+        orderBy: { grnDate: 'asc' },
+      });
+
+      const fifoAllocations: { grnId: string; docNumber: string; date: Date; settledAmount: number }[] = [];
+      for (const g of eligibleGrns) {
+        if (remaining <= 0) break;
+        const due = Number(g.netPayableAmount) - Number(g.paidAmount);
+        if (due <= 0) continue;
+        const settle = Math.min(remaining, due);
+        await tx.gRN.update({
+          where: { id: g.id },
+          data: { paidAmount: Number(g.paidAmount) + settle },
+        });
+        remaining -= settle;
+        fifoAllocations.push({ grnId: g.id, docNumber: g.docNumber, date: g.grnDate, settledAmount: settle });
+      }
+
+      const docNumber = await generateDocNumber(tx, req.ctx!.companyId, req.ctx!.financialYearId, 'PAY');
+      const pDate = new Date(`${body.paymentDate}T00:00:00+05:30`);
+      const payment = await tx.payment.create({
+        data: {
+          docNumber,
+          companyId: req.ctx!.companyId,
+          branchId: req.ctx!.branchId,
+          financialYearId: req.ctx!.financialYearId,
+          paymentType: 'PAYMENT',
+          partyType: body.partyType,
+          partyId: body.partyId,
+          paymentMode: body.paymentMode,
+          paymentDate: pDate,
+          amount: body.amount,
+          tdsAmount: body.tdsAmount,
+          netAmount: Number((body.amount - body.tdsAmount).toFixed(2)),
+          isFifo: true,
+          fifoAllocations,
+          referenceNo: body.referenceNo,
+          remarks: body.remarks,
+          createdById: req.user!.id,
+          approvedById: req.user!.id,
+          approvedAt: new Date(),
+        },
+      });
+
+      await tx.ledgerEntry.create({
+        data: {
+          companyId: req.ctx!.companyId,
+          branchId: req.ctx!.branchId,
+          financialYearId: req.ctx!.financialYearId,
+          partyType: body.partyType,
+          partyId: body.partyId,
+          referenceType: 'PAYMENT',
+          referenceId: payment.id,
+          referenceDocNo: docNumber,
+          direction: 'DEBIT',
+          amount: body.amount,
+          description: `FIFO Payment (${fifoAllocations.length} GRNs settled)`,
+          entryDate: pDate,
+          createdById: req.user!.id,
+        },
+      });
+
+      return payment;
+    });
+
+    res.status(201).json({ data: created });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Hold / Release GRN Payment (Restricted Permission)
+router.post('/grns/:id/hold', requirePermission('accounting:approve'), async (req, res, next) => {
+  try {
+    const schema = z.object({
+      hold: z.boolean(),
+      heldAmount: z.number().nonnegative().optional(),
+      reason: z.string().optional(),
+    });
+    const body = schema.parse(req.body);
+    const existing = await prisma.gRN.findFirstOrThrow({
+      where: { id: req.params.id, companyId: req.ctx!.companyId },
+    });
+    const updated = await prisma.gRN.update({
+      where: { id: existing.id },
+      data: {
+        isPaymentHeld: body.hold,
+        heldAmount: body.hold ? (body.heldAmount ?? existing.netPayableAmount) : 0,
+        holdReason: body.hold ? (body.reason || 'Payment held by authorized user') : null,
+      },
+    });
+    res.json({ data: updated });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Payment Advice PDF
+router.get('/payments/:id/advice.pdf', requirePermission('accounting:read'), async (req, res, next) => {
+  try {
+    const payment = await prisma.payment.findFirstOrThrow({
+      where: { id: req.params.id, companyId: req.ctx!.companyId },
+      include: { company: true },
+    });
+    sendPaymentAdvicePdf(res, payment);
   } catch (err) {
     next(err);
   }
