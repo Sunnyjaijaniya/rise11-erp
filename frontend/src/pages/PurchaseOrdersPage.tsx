@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle, Download, Edit3, Eye, FileText, Plus, Search, Trash2, XCircle } from 'lucide-react';
 import { api, getDownloadUrl } from '../lib/api';
 import { formatDateIN, formatINR, todayISO } from '../lib/format';
+import { useDebounce } from '../hooks/useDebounce';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { DataTable } from '../components/ui/DataTable';
@@ -30,6 +31,7 @@ export function PurchaseOrdersPage() {
   const [salesOrders, setSalesOrders] = useState<any[]>([]);
   const [modeFilter, setModeFilter] = useState('ALL');
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search, 350);
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState({ total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
@@ -59,7 +61,7 @@ export function PurchaseOrdersPage() {
   const load = () => {
     setLoading(true);
     api
-      .get('/purchase-orders', { params: { page, limit: 15, search, procurementMode: modeFilter } })
+      .get('/purchase-orders', { params: { page, limit: 15, search: debouncedSearch, procurementMode: modeFilter } })
       .then((res) => {
         setRows(res.data.data || []);
         setMeta(res.data.meta || { total: 0, totalPages: 1 });
@@ -70,7 +72,7 @@ export function PurchaseOrdersPage() {
 
   useEffect(() => {
     load();
-  }, [page, search, modeFilter]);
+  }, [page, debouncedSearch, modeFilter]);
 
   useEffect(() => {
     const headers = companyId ? { 'x-company-id': companyId } : undefined;
@@ -139,11 +141,15 @@ export function PurchaseOrdersPage() {
   };
 
   const handleApproval = async (id: string, action: 'APPROVE' | 'REJECT') => {
+    const prevRows = rows;
+    const nextStatus = action === 'APPROVE' ? 'APPROVED' : 'REJECTED';
+    // Optimistic UI update
+    setRows((cur) => cur.map((r) => (r.id === id ? { ...r, approvalStatus: nextStatus, status: nextStatus } : r)));
     try {
       await api.patch(`/purchase-orders/${id}/approval`, { action });
       showToast(`Purchase Order ${action === 'APPROVE' ? 'approved' : 'rejected'}`);
-      load();
     } catch (err: any) {
+      setRows(prevRows);
       showToast(err.response?.data?.error || 'Approval action failed', 'error');
     }
   };

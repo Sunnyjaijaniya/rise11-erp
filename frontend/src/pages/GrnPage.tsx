@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Download, Plus, Search } from 'lucide-react';
 import { api, getDownloadUrl } from '../lib/api';
 import { formatDateIN, formatINR, todayISO } from '../lib/format';
+import { useDebounce } from '../hooks/useDebounce';
 import { useAuth } from '../context/AuthContext';
 import { DataTable } from '../components/ui/DataTable';
 import { Modal } from '../components/ui/Modal';
@@ -17,6 +18,7 @@ export function GrnPage() {
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [typeFilter, setTypeFilter] = useState('ALL');
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search, 350);
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState({ total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
@@ -46,7 +48,7 @@ export function GrnPage() {
   const load = () => {
     setLoading(true);
     api
-      .get('/grns', { params: { page, limit: 15, search, verificationStatus: statusFilter, grnType: typeFilter } })
+      .get('/grns', { params: { page, limit: 15, search: debouncedSearch, verificationStatus: statusFilter, grnType: typeFilter } })
       .then((res) => {
         setRows(res.data.data || []);
         setMeta(res.data.meta || { total: 0, totalPages: 1 });
@@ -54,7 +56,7 @@ export function GrnPage() {
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { load(); }, [page, search, statusFilter, typeFilter]);
+  useEffect(() => { load(); }, [page, debouncedSearch, statusFilter, typeFilter]);
 
   useEffect(() => {
     api.get('/masters/vendors', { params: { limit: 100 } }).then((r) => setVendors(r.data.data || []));

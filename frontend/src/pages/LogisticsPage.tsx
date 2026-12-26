@@ -122,11 +122,14 @@ export function LogisticsPage() {
   };
 
   const updateDispatchStatus = async (id: string, status: string) => {
+    const prev = dispatches;
+    setDispatches((cur) => cur.map((d) => (d.id === id ? { ...d, status } : d)));
     try {
       await api.patch(`/logistics/dispatches/${id}`, { status });
       showToast(`Trip status updated to ${status}`);
       load();
     } catch (err: any) {
+      setDispatches(prev);
       showToast(err.response?.data?.error || 'Failed to update status', 'error');
     }
   };

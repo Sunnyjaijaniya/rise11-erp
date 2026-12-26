@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { FileText, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatINR } from '../lib/format';
+import { useDebounce } from '../hooks/useDebounce';
+import { convertImageToWebP } from '../lib/imageWebp';
 import { useToast } from '../context/ToastContext';
 import { DataTable } from '../components/ui/DataTable';
 import { Modal } from '../components/ui/Modal';
@@ -28,6 +30,7 @@ export function MastersPage() {
   const [units, setUnits] = useState<any[]>([]);
   const [paymentTermsList, setPaymentTermsList] = useState<any[]>([]);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search, 350);
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState({ total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
@@ -41,7 +44,7 @@ export function MastersPage() {
     setLoading(true);
     setError(null);
     api
-      .get(`/masters/${tab}`, { params: { page, limit: 15, search } })
+      .get(`/masters/${tab}`, { params: { page, limit: 15, search: debouncedSearch } })
       .then((res) => {
         setRows(res.data.data || []);
         setMeta(res.data.meta || { total: 0, totalPages: 1 });
@@ -52,7 +55,7 @@ export function MastersPage() {
 
   useEffect(() => {
     loadData();
-  }, [tab, page, search]);
+  }, [tab, page, debouncedSearch]);
 
   useEffect(() => {
     api.get('/masters/units').then((r) => setUnits(r.data.data || [])).catch(() => {});
@@ -89,15 +92,16 @@ export function MastersPage() {
   const handleFileUpload = async (file: File) => {
     setUploading(true);
     try {
+      const processed = await convertImageToWebP(file);
       const fd = new FormData();
-      fd.append('file', file);
+      fd.append('file', processed);
       const res = await api.post('/masters/upload', fd);
       setForm((prev) => ({
         ...prev,
         attachmentName: res.data.data.originalName,
         attachmentUrl: res.data.data.url,
       }));
-      showToast('Attachment uploaded');
+      showToast(processed !== file ? 'Image converted to WebP & uploaded' : 'Attachment uploaded');
     } catch (err: any) {
       showToast(err.response?.data?.error || 'Upload failed', 'error');
     } finally {
@@ -579,12 +583,23 @@ export function MastersPage() {
             </>
           )}
 
-          {/* Attachment Upload for Materials, Vendors, Clients */}
+          {/* Attachment Upload (Auto WebP + Lazy Preview) */}
           {(tab === 'materials' || tab === 'vendors' || tab === 'clients') && (
             <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
-              <div className="text-xs">
-                <span className="font-bold text-slate-700">Master Attachment (KYC / Rate Card / Spec): </span>
-                <span className="text-slate-600">{form.attachmentName || 'No file attached'}</span>
+              <div className="flex items-center gap-3 text-xs">
+                {form.attachmentUrl && /\.(webp|png|jpe?g)$/i.test(form.attachmentUrl) && (
+                  <img
+                    src={form.attachmentUrl}
+                    alt="Attachment preview"
+                    loading="lazy"
+                    decoding="async"
+                    className="w-10 h-10 rounded-lg object-cover border border-slate-200"
+                  />
+                )}
+                <div>
+                  <span className="font-bold text-slate-700">Master Attachment (Auto-WebP / PDF): </span>
+                  <span className="text-slate-600">{form.attachmentName || 'No file attached'}</span>
+                </div>
               </div>
               <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 font-semibold cursor-pointer hover:bg-slate-100">
                 <Upload className="w-3.5 h-3.5 text-blue-600" />

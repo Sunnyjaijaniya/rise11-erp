@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   ArrowLeftRight,
   BarChart3,
@@ -35,6 +35,7 @@ const NAV_ITEMS = [
 
 export function Layout() {
   const { user, companies, activeCompany, activeBranch, activeFy, switchCompany, selectBranch, selectFy, logout, hasPermission } = useAuth();
+  const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -236,7 +237,7 @@ export function Layout() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">
+        <main key={location.pathname} className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto page-transition">
           <Outlet />
         </main>
       </div>

@@ -219,41 +219,51 @@ router.get('/consolidated', requirePermission('reports:read'), async (req, res, 
       companyIds = [...new Set(roles.map((r) => r.companyId))];
     }
 
-    const companies = await prisma.company.findMany({
-      where: { id: { in: companyIds } },
-      select: { id: true, code: true, name: true },
-    });
+    const [companies, salesGrouped, purchaseGrouped, grnsGrouped] = await Promise.all([
+      prisma.company.findMany({
+        where: { id: { in: companyIds } },
+        select: { id: true, code: true, name: true },
+      }),
+      prisma.salesOrder.groupBy({
+        by: ['companyId'],
+        where: { companyId: { in: companyIds }, status: { not: 'CANCELLED' } },
+        _sum: { totalAmount: true },
+        _count: true,
+      }),
+      prisma.purchaseOrder.groupBy({
+        by: ['companyId'],
+        where: { companyId: { in: companyIds }, status: { not: 'CANCELLED' } },
+        _sum: { totalAmount: true },
+        _count: true,
+      }),
+      prisma.gRN.groupBy({
+        by: ['companyId'],
+        where: { companyId: { in: companyIds }, verificationStatus: 'VERIFIED' },
+        _count: true,
+      }),
+    ]);
 
-    const comparison = await Promise.all(
-      companies.map(async (c) => {
-        const [sales, purchases, grns] = await Promise.all([
-          prisma.salesOrder.aggregate({
-            where: { companyId: c.id, status: { not: 'CANCELLED' } },
-            _sum: { totalAmount: true },
-            _count: true,
-          }),
-          prisma.purchaseOrder.aggregate({
-            where: { companyId: c.id, status: { not: 'CANCELLED' } },
-            _sum: { totalAmount: true },
-            _count: true,
-          }),
-          prisma.gRN.count({ where: { companyId: c.id, verificationStatus: 'VERIFIED' } }),
-        ]);
-        const totalSales = Number(sales._sum.totalAmount || 0);
-        const totalPurchases = Number(purchases._sum.totalAmount || 0);
-        return {
-          companyId: c.id,
-          code: c.code,
-          name: c.name,
-          totalSales,
-          totalPurchases,
-          grossMargin: Number((totalSales - totalPurchases).toFixed(2)),
-          salesOrders: sales._count,
-          purchaseOrders: purchases._count,
-          verifiedGrns: grns,
-        };
-      })
-    );
+    const salesMap = new Map(salesGrouped.map((s) => [s.companyId, s]));
+    const poMap = new Map(purchaseGrouped.map((p) => [p.companyId, p]));
+    const grnMap = new Map(grnsGrouped.map((g) => [g.companyId, g._count]));
+
+    const comparison = companies.map((c) => {
+      const s = salesMap.get(c.id);
+      const p = poMap.get(c.id);
+      const totalSales = Number(s?._sum.totalAmount || 0);
+      const totalPurchases = Number(p?._sum.totalAmount || 0);
+      return {
+        companyId: c.id,
+        code: c.code,
+        name: c.name,
+        totalSales,
+        totalPurchases,
+        grossMargin: Number((totalSales - totalPurchases).toFixed(2)),
+        salesOrders: s?._count || 0,
+        purchaseOrders: p?._count || 0,
+        verifiedGrns: grnMap.get(c.id) || 0,
+      };
+    });
 
     res.json({ data: comparison });
   } catch (err) {

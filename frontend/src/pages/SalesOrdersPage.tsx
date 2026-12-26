@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle, FileText, Plus, Search, Trash2, XCircle } from 'lucide-react';
 import { api, getDownloadUrl } from '../lib/api';
 import { formatDateIN, formatINR, todayISO } from '../lib/format';
+import { useDebounce } from '../hooks/useDebounce';
 import { useAuth } from '../context/AuthContext';
 import { DataTable } from '../components/ui/DataTable';
 import { Modal } from '../components/ui/Modal';
@@ -21,6 +22,7 @@ export function SalesOrdersPage() {
   const [clients, setClients] = useState<any[]>([]);
   const [materials, setMaterials] = useState<any[]>([]);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search, 350);
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState({ total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
@@ -47,7 +49,7 @@ export function SalesOrdersPage() {
   const load = () => {
     setLoading(true);
     api
-      .get('/sales-orders', { params: { page, limit: 15, search } })
+      .get('/sales-orders', { params: { page, limit: 15, search: debouncedSearch } })
       .then((res) => {
         setRows(res.data.data || []);
         setMeta(res.data.meta || { total: 0, totalPages: 1 });
@@ -56,7 +58,7 @@ export function SalesOrdersPage() {
       .finally(() => setLoading(false));
   };
 
-  useEffect(() => { load(); }, [page, search]);
+  useEffect(() => { load(); }, [page, debouncedSearch]);
 
   useEffect(() => {
     const headers = companyId ? { 'x-company-id': companyId } : undefined;
